@@ -1,0 +1,211 @@
+import { SITE_DEFAULTS, type Inputs } from "./gems";
+
+// ===== Save JSON parsing =====
+export type ImportReport = { inputs: Inputs; found: string[]; missing: string[]; notes: string[]; version?: string; error?: string };
+
+export function parseSaveText(text: string): { data?: any; error?: string } {
+  let t = text.trim().replace(/^\uFEFF/, "");
+  if (!t) return { error: "Nothing pasted." };
+  const attempts: string[] = [t];
+  if (t.startsWith('"') && t.endsWith('"')) {
+    attempts.push(t.slice(1, -1).replace(/""/g, '"'));
+  }
+  if (t.includes('""')) attempts.push(t.replace(/^"|"$/g, "").replace(/""/g, '"'));
+  for (const a of attempts) {
+    try {
+      let v = JSON.parse(a);
+      if (typeof v === "string") v = JSON.parse(v);
+      if (v && typeof v === "object") return { data: v };
+    } catch { /* try next */ }
+  }
+  return { error: "That doesn't look like valid JSON. Paste the full ExportStats text from the game." };
+}
+
+export function encodeSettings(inputs: Inputs): string {
+  const normalized: Inputs = { ...inputs, bear_on_fueled_cost: inputs.bomb_bear_fueled };
+  return JSON.stringify({ iomGemsSettings: 1, inputs: normalized });
+}
+
+export function restoreSettings(root: any, prev: Inputs): ImportReport {
+  const fail = (error: string): ImportReport => ({ inputs: prev, found: [], missing: [], notes: [], error });
+  if (root.iomGemsSettings !== 1 || !root.inputs || typeof root.inputs !== "object" || Array.isArray(root.inputs)) {
+    return fail("That settings code isn't a version this calculator can read.");
+  }
+  const out: Inputs = { ...prev };
+  const values = root.inputs as Record<string, unknown>;
+  for (const key of Object.keys(SITE_DEFAULTS) as (keyof Inputs)[]) {
+    if (!Object.prototype.hasOwnProperty.call(values, key)) continue;
+    const v = values[key];
+    const expected = typeof SITE_DEFAULTS[key];
+    if (typeof v !== expected || (typeof v === "number" && !Number.isFinite(v)) ||
+        (key === "bomb_cycle" && v !== "early" && v !== "late")) {
+      return fail("That settings code has an invalid value for " + key + ". Nothing was changed.");
+    }
+    (out as unknown as Record<string, unknown>)[key] = v;
+  }
+  out.bear_on_fueled_cost = out.bomb_bear_fueled;
+  if (out.frogger_fueled) out.frogger_on = true;
+  return { inputs: out, found: [], missing: [], notes: [] };
+}
+
+export function isSettingsCode(text: string): boolean {
+  const parsed = parseSaveText(text);
+  return Boolean(parsed.data && !Array.isArray(parsed.data) && typeof parsed.data === "object" &&
+    Object.prototype.hasOwnProperty.call(parsed.data, "iomGemsSettings"));
+}
+
+export function importSave(text: string, prev: Inputs): ImportReport {
+  const parsed = parseSaveText(text);
+  if (!parsed.data) return { inputs: prev, found: [], missing: [], notes: [], error: parsed.error };
+  const root = parsed.data;
+  if (!Array.isArray(root) && Object.prototype.hasOwnProperty.call(root, "iomGemsSettings")) return restoreSettings(root, prev);
+  const s: any = root.stats && typeof root.stats === "object" ? root.stats : root;
+  const out: Inputs = { ...prev };
+  const found: string[] = [];
+  const missing: string[] = [];
+  const notes: string[] = [];
+  const num = (k: string): number | undefined => {
+    const v = s[k];
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+    if (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))) return Number(v);
+    return undefined;
+  };
+  const bool = (k: string): boolean | undefined => (typeof s[k] === "boolean" ? s[k] : undefined);
+  const arr = (k: string): number[] | undefined => (Array.isArray(s[k]) ? s[k].map((x: any) => Number(x)) : undefined);
+  const take = (key: string, label: string, apply: (v: number) => void, required = true) => {
+    const v = num(key);
+    if (v === undefined) { if (required) missing.push(label + " (" + key + ")"); return false; }
+    apply(v); found.push(label + " = " + (Math.round(v * 10000) / 10000) + "  [" + key + "]");
+    return true;
+  };
+
+  if (num("freebie_cooldown_seconds") === undefined && num("game_speed_multi") === undefined && num("obelisk_level") === undefined) {
+    return { inputs: prev, found: [], missing: [], notes: [], error: "This JSON doesn't contain Idle Obelisk Miner ExportStats fields (no stats.freebie_cooldown_seconds / game_speed_multi)." };
+  }
+
+  take("game_speed_multi", "Game speed", (v) => { out.game_speed = v; });
+  take("obelisk_level", "Obelisk level", (v) => { out.obelisk_level = Math.trunc(v); });
+  take("freebie_gems_bonus", "Freebie gems", (v) => { out.freebie_gems = v; });
+  take("freebie_cooldown_seconds", "Freebie cooldown (s)", (v) => { out.freebie_timer_sec = v; });
+  take("freebie_5x_chance", "Freebie jackpot %", (v) => { out.jackpot_pct = v; });
+  take("freebie_refresh_chance", "Instant refresh %", (v) => { out.refresh_pct = v; });
+  take("freebie_bank_cap", "Banked freebie cap", (v) => { out.banked_freebies_cap = v; });
+  take("stonks_chance", "Stonks chance %", (v) => { out.stonks_pct = v; out.stonks_on = v > 0; });
+  take("stonks_multi", "Stonks multiplier", (v) => { out.stonks_mult = v; });
+  take("super_stonks_chance", "Super Stonks chance %", (v) => { out.super_stonks_pct = v; });
+  take("super_stonks_multi", "Super Stonks multiplier", (v) => { out.super_stonks_mult = v; });
+  take("ultra_stonks_chance", "Ultra Stonks chance %", (v) => { out.ultra_stonks_pct = v; });
+  take("ultra_stonks_multi", "Ultra Stonks multiplier", (v) => { out.ultra_stonks_mult = v; });
+  take("worlds_unlocked", "Worlds unlocked", (v) => { out.worlds_unlocked = Math.max(1, Math.min(4, Math.trunc(v))); });
+  const sop = num("statue_8_set2");
+  if (sop === undefined) missing.push("Statue of Soprano (statue_8_set2)");
+  else { out.soprano_level = Math.max(0, Math.min(3, Math.trunc(sop))); found.push("Statue of Soprano level = " + out.soprano_level + "  [statue_8_set2]"); }
+
+  take("bomb_free_chance", "Free bomb chance %", (v) => { out.free_bomb_pct = v; });
+  take("bomb_cherry3x_chance", "Cherry 3x charge chance %", (v) => { out.cherry3x_pct = v; });
+  const rs = num("bomb_recharge_speed");
+  if (rs === undefined || rs <= 0) missing.push("Bomb recharge speed (bomb_recharge_speed)");
+  else {
+    out.bomb_recharge_speed = rs;
+    out.gem_recharge_s = 315 / rs; out.cherry_recharge_s = 330 / rs; out.battery_recharge_s = 345 / rs; out.d20_recharge_s = 400 / rs;
+    found.push("Bomb recharge speed = " + (Math.round(rs * 10000) / 10000) + "x → Gem/Cherry/Battery/D20 recharge " + [315, 330, 345, 400].map((b) => (b / rs).toFixed(2)).join(" / ") + " s  [bomb_recharge_speed, base cooldowns from wiki]");
+    notes.push("Bomb recharge seconds are derived as the wiki base cooldown (Gem 315, Cherry 330, Battery 345, D20 400 s) ÷ bomb_recharge_speed. Check them against your bomb tooltips if they differ.");
+  }
+  const ws = arr("workshop_array");
+  if (!ws) missing.push("D20 charges / bomb unlocks (workshop_array)");
+  else {
+    const hasIndex = (i: number) => Array.isArray(s.workshop_array) && s.workshop_array[i] !== null &&
+      s.workshop_array[i] !== undefined && Number.isFinite(ws[i]);
+    if (hasIndex(11)) out.d20_charges = 20 + ws[11];
+    if (hasIndex(18)) out.veinmorph_bomb = ws[18] > 0;
+    if (hasIndex(10)) out.megabomb = ws[10] > 0;
+    found.push("D20 charges distributed = " + out.d20_charges + "  [20 + workshop_array[11]]");
+    found.push("Veinmorph bomb " + (out.veinmorph_bomb ? "unlocked" : "not unlocked") + ", Megabomb " + (out.megabomb ? "unlocked" : "not unlocked") + "  [workshop_array]");
+  }
+  const trib = arr("fishing_legendary_tribute_levels_array");
+  if (trib) { out.golden_gem_bomb = (trib[6] ?? 0) >= 3; found.push("Golden Gem Bomb " + (out.golden_gem_bomb ? "yes" : "no") + "  [fishing_legendary_tribute_levels_array[6]]"); }
+  take("chest_items_bonus", "Items per item chest", (v) => { out.items_per_chest = v; });
+
+  // Lootbugs
+  take("lootbug_spawn_rate", "Lootbug spawn rate", (v) => { out.lootbug_spawn_rate = v; });
+  take("lootbug_triple_chance", "Triple lootbug %", (v) => { out.lootbug_triple_pct = v; });
+  take("lootbug_golden_chance", "Golden lootbug %", (v) => { out.lootbug_golden_pct = v; });
+  take("lootbug_loot_multi", "Lootbug loot multiplier", (v) => { out.lootbug_loot_mult = v; });
+  take("lootbug_gem_cost_reduction", "Lootbug gem cost reduction", (v) => { out.lootbug_cost_reduction = v; });
+
+  // Drones
+  const suits = arr("drones_suit_level_array");
+  const be = bool("is_drone_bear_equipped_and_fueled");
+  if (be !== undefined) { out.bomb_bear_fueled = be; out.bear_on_fueled_cost = be; found.push("Bomb Bear equipped & fueled = " + be); }
+  take("bear_fuel_grade", "Bomb Bear fuel grade", (v) => { out.bear_grade = v; }, false);
+  const ee = bool("is_drone_elixir_equipped");
+  const ef = bool("is_drone_elixir_equipped_and_fueled");
+  if (ee !== undefined) { out.elixir_on = ee; found.push("Elixir drone equipped = " + ee); }
+  if (ef !== undefined) { out.elixir_fueled = ef; found.push("Elixir drone fueled = " + ef); }
+  take("elixir_fuel_grade", "Elixir fuel grade", (v) => { out.elixir_grade = v; }, false);
+  if (suits && suits.length > 4) { out.elixir_suit = suits[4]; found.push("Elixir suit level = " + suits[4] + "  [drones_suit_level_array[4]]"); }
+  take("elixir_crit_chance", "Elixir crit chance", (v) => { out.elixir_crit_chance = v; }, false);
+  take("elixir_crit_multi", "Elixir crit multiplier", (v) => { out.elixir_crit_mult = v; }, false);
+  const droneMap: Array<[string, keyof Inputs, keyof Inputs]> = [
+    ["starburst", "starburst_fueled", "starburst_grade"], ["frogger", "frogger_fueled", "frogger_grade"],
+    ["chain", "chain_fueled", "chain_grade"], ["void", "void_fueled", "void_grade"],
+    ["veinseeker", "veinseeker_fueled", "veinseeker_grade"], ["angler", "angler_fueled", "angler_grade"],
+    ["midas", "midas_fueled", "midas_grade"], ["prism", "prism_fueled", "prism_grade"],
+  ];
+  for (const [name, onK, gK] of droneMap) {
+    const f = bool("is_drone_" + name + "_equipped_and_fueled");
+    if (f !== undefined) (out as any)[onK] = f;
+    const g = num(name + "_fuel_grade");
+    if (g !== undefined) (out as any)[gK] = g;
+  }
+  // Frogger and Lootfrogs. Frogger suit is index 3 in the wiki's ExportStats drone mapping.
+  const frogEquipped = bool("is_drone_frogger_equipped");
+  const frogFueled = bool("is_drone_frogger_equipped_and_fueled");
+  if (frogEquipped !== undefined) {
+    out.frogger_on = frogEquipped || frogFueled === true;
+    if (!frogEquipped && frogFueled === undefined) out.frogger_fueled = false;
+    found.push("Frogger drone equipped = " + frogEquipped + "  [is_drone_frogger_equipped]");
+  }
+  if (frogFueled !== undefined) {
+    out.frogger_fueled = frogFueled;
+    if (frogFueled) out.frogger_on = true;
+    found.push("Frogger drone equipped & fueled = " + frogFueled + "  [is_drone_frogger_equipped_and_fueled]");
+  }
+  if (suits && suits.length > 3 && Array.isArray(s.drones_suit_level_array) &&
+      s.drones_suit_level_array[3] !== null && Number.isFinite(suits[3])) {
+    out.frogger_suit = Math.max(0, Math.min(20, suits[3]));
+    found.push("Frogger suit level = " + out.frogger_suit + "  [drones_suit_level_array[3]]");
+  }
+  take("lootfrog_loot_multi", "Lootfrog loot multiplier (×)", (v) => { out.lootfrog_loot_mult = v; }, false);
+  take("lootfrog_triple_spawn_chance", "Triple lootfrog chance (%)", (v) => { out.lootfrog_triple_pct = v; }, false);
+  take("lootfrog_10x_spawn_chance", "10× lootfrog chance (%)", (v) => { out.lootfrog_10x_pct = v; }, false);
+  take("lootfrog_capacity", "Lootfrog capacity", (v) => { out.lootfrog_capacity = v; }, false);
+  take("lootfrog_golden_chance", "Golden lootfrog chance (%)", (v) => { out.lootfrog_golden_pct = v; }, false);
+  take("lootfrog_golden_multi", "Golden lootfrog multiplier (×)", (v) => { out.lootfrog_golden_mult = v; }, false);
+  take("lootfrog_big_chance", "Big lootfrog chance (%)", (v) => { out.lootfrog_big_pct = v; }, false);
+  take("lootfrog_big_multi", "Big lootfrog multiplier (×)", (v) => { out.lootfrog_big_mult = v; }, false);
+  take("lootfrog_massive_chance", "Massive lootfrog chance (%)", (v) => { out.lootfrog_massive_pct = v; }, false);
+  take("lootfrog_massive_multi", "Massive lootfrog multiplier (×)", (v) => { out.lootfrog_massive_mult = v; }, false);
+  const blackHole = num("black_hole_level");
+  if (blackHole !== undefined) {
+    out.black_hole_level = blackHole;
+    out.lootfrogs_unlocked = blackHole > 0;
+    if (blackHole <= 0) notes.push("Your export shows Black Hole level 0, so Lootfrogs aren't unlocked yet and are left out of the totals. They'll show up automatically once an import shows Black Hole 1 or higher (or turn on Count lootfrogs in the Frogger section for a what-if).");
+  }
+  take("coal_fuel_duration_multi", "Fuel duration multiplier", (v) => { out.fuel_duration_mult = v; });
+  take("coal_fuel_save_chance", "Fuel save chance %", (v) => { out.fuel_save_pct = v; });
+  const rod = num("fishing_rod_power");
+  if (rod !== undefined) out.fishing_unlocked = rod > 0;
+
+  missing.push("Skill shard chance from freebies (not in export; site default 12%)");
+  missing.push("Founder status and VIP Lounge level (not in export)");
+  missing.push("Bomb recharge cards for Gem/Cherry/Battery/D20 (not in export)");
+  missing.push("Gem Bomb gem chance (not in export; base 3%)");
+  missing.push("D20 refill chance (not in export; base 5%)");
+  missing.push("Bomb cycle early/late (play choice)");
+  missing.push("Which Lootbug gem buffs you buy (site default: 10x Bomb Recharge only)");
+  missing.push("Chaos Totem obtain chance and duration (site defaults 4.6%, 2:30)");
+  missing.push("W3 floor debuff (depends on the floor you sit on)");
+
+  return { inputs: out, found, missing, notes, version: typeof root.version === "string" ? root.version : undefined };
+}

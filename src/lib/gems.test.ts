@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import { KEEGAN_DEFAULTS, KEEGAN_IMPORT, KEEGAN_SAVE } from "./exampleSave";
+import { compute, SITE_DEFAULTS } from "./gems";
+import { importSave, parseSaveText } from "./save";
+import { mergeInputs } from "./storage";
+
+function source(result: ReturnType<typeof compute>, key: string) {
+  return result.sources.find((s) => s.key === key);
+}
+
+describe("KEEGAN_SAVE known results", () => {
+  it("imports Black Hole 0 as lootfrogs locked", () => {
+    expect(KEEGAN_IMPORT.inputs.black_hole_level).toBe(0);
+    expect(KEEGAN_IMPORT.inputs.lootfrogs_unlocked).toBe(false);
+    expect(KEEGAN_DEFAULTS.lootbug_buy_10x).toBe(true);
+    expect(KEEGAN_DEFAULTS.lootbug_buy_relic).toBe(true);
+    expect(KEEGAN_DEFAULTS.lootbug_buy_arch).toBe(true);
+    expect(KEEGAN_DEFAULTS.lootbug_buy_fishing).toBe(true);
+  });
+
+  it("totals about 1,350.2 gems/hr with Frogger off", () => {
+    const result = compute(KEEGAN_DEFAULTS);
+    expect(result.total).toBeCloseTo(1350.2, 1);
+    expect(source(result, "lootfrog")).toBeUndefined();
+  });
+
+  it("with Frogger fueled, Frogger bombs about 218.2/hr and lootfrogs stay hidden", () => {
+    const fueled = { ...KEEGAN_DEFAULTS, frogger_fueled: true, frogger_on: true };
+    const result = compute(fueled);
+    expect(source(result, "frogger_bombs")?.perHour).toBeCloseTo(218.2, 1);
+    expect(source(result, "lootfrog")).toBeUndefined();
+  });
+
+  it("with lootfrogs forced on, lootfrogs about 121.4/hr and total about 1,638.7", () => {
+    const forced = { ...KEEGAN_DEFAULTS, frogger_fueled: true, frogger_on: true, lootfrogs_unlocked: true };
+    const result = compute(forced);
+    expect(source(result, "lootfrog")?.perHour).toBeCloseTo(121.4, 1);
+    expect(result.total).toBeCloseTo(1638.7, 1);
+  });
+});
+
+describe("save import parsing", () => {
+  it("reads plain JSON, CSV-quoted JSON, and JSON-in-string", () => {
+    const plain = parseSaveText(KEEGAN_SAVE);
+    expect(plain.data?.stats?.obelisk_level).toBe(56);
+
+    const csvQuoted = `"${KEEGAN_SAVE.replace(/"/g, '""')}"`;
+    const csv = parseSaveText(csvQuoted);
+    expect(csv.data?.stats?.obelisk_level).toBe(56);
+
+    const wrapped = JSON.stringify(KEEGAN_SAVE);
+    const nested = parseSaveText(wrapped);
+    expect(nested.data?.stats?.obelisk_level).toBe(56);
+  });
+
+  it("only overwrites stats present in the export and keeps manual inputs", () => {
+    const prev = { ...SITE_DEFAULTS, extra_gems_ph: 12.5, lootbug_buy_relic: true, skill_shard_pct: 18 };
+    const report = importSave(KEEGAN_SAVE, prev);
+    expect(report.error).toBeUndefined();
+    expect(report.inputs.obelisk_level).toBe(56);
+    expect(report.inputs.extra_gems_ph).toBe(12.5);
+    expect(report.inputs.lootbug_buy_relic).toBe(true);
+    expect(report.inputs.skill_shard_pct).toBe(18);
+    expect(report.missing.some((m) => m.includes("Skill shard chance"))).toBe(true);
+    expect(report.inputs.lootfrogs_unlocked).toBe(false);
+  });
+});
+
+describe("public defaults and persistence merge", () => {
+  it("uses generic SITE_DEFAULTS rather than the example save", () => {
+    expect(SITE_DEFAULTS.obelisk_level).toBe(29);
+    expect(SITE_DEFAULTS.game_speed).toBe(1);
+    expect(SITE_DEFAULTS.lootbug_buy_relic).toBe(false);
+  });
+
+  it("restores stored inputs on top of SITE_DEFAULTS", () => {
+    const merged = mergeInputs(SITE_DEFAULTS, { extra_gems_ph: 9, obelisk_level: 40 });
+    expect(merged.extra_gems_ph).toBe(9);
+    expect(merged.obelisk_level).toBe(40);
+    expect(merged.game_speed).toBe(SITE_DEFAULTS.game_speed);
+  });
+});

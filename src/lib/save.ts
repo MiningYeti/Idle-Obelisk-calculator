@@ -1,5 +1,5 @@
 import { SITE_DEFAULTS, type Inputs } from "./gems";
-import { applyExportCorrections, BANKED_BUFF_SECONDS, migrateBombRecharge } from "./storage";
+import { applyExportCorrections, BANKED_BUFF_SECONDS, migrateStoredInputs } from "./storage";
 
 // ===== Save JSON parsing =====
 export type ImportReport = { inputs: Inputs; found: string[]; missing: string[]; notes: string[]; version?: string; error?: string };
@@ -24,7 +24,7 @@ export function parseSaveText(text: string): { data?: any; error?: string } {
 
 export function encodeSettings(inputs: Inputs): string {
   const normalized: Inputs = { ...inputs, bear_on_fueled_cost: inputs.bomb_bear_fueled };
-  return JSON.stringify({ iomGemsSettings: 1, schemaVersion: 2, inputs: normalized });
+  return JSON.stringify({ iomGemsSettings: 1, schemaVersion: 3, inputs: normalized });
 }
 
 export function restoreSettings(root: any, prev: Inputs): ImportReport {
@@ -47,9 +47,9 @@ export function restoreSettings(root: any, prev: Inputs): ImportReport {
   out.bear_on_fueled_cost = out.bomb_bear_fueled;
   if (out.frogger_fueled) out.frogger_on = true;
   const schemaVersion = typeof root.schemaVersion === "number" ? root.schemaVersion : 1;
-  const migrated = migrateBombRecharge(out, schemaVersion);
+  const migrated = migrateStoredInputs(out, schemaVersion);
   const notes = migrated.migrated
-    ? ["Bomb recharge times in that settings code were recalculated because they came from an older calculator version that kept the 10x buff in the recharge speed."]
+    ? ["That settings code came from an older calculator version, so bomb recharge or Bomb Bear spawn rate was recalculated."]
     : [];
   return { inputs: migrated.inputs, found: [], missing: [], notes };
 }
@@ -131,6 +131,7 @@ function applyDetectedExportBuffs(
   if (uptimeCow >= BANKED_BUFF_SECONDS) notes.push("Blue Cow is banked in this export, so game speed was kept.");
   if (lanternTemp) notes.push("Lootbug Lantern was temporary in this export, so lootbug spawn rate was divided by 3.");
   if (uptimeLantern >= BANKED_BUFF_SECONDS) notes.push("Lootbug Lantern is banked in this export, so lootbug spawn rate was kept.");
+  if (out.export_bear_fueled) notes.push("The exported lootbug spawn rate included a fueled Bomb Bear, so the stored spawn rate is the base without Bear. Turning Bomb Bear on multiplies that base again.");
   if (tenXTemp) found.push("10x Bomb Recharge divided by 10  [lootbug_and_elixir_uptime_array[2]]");
 }
 
@@ -211,8 +212,13 @@ export function importSave(text: string, prev: Inputs): ImportReport {
   // Drones
   const suits = arr("drones_suit_level_array");
   const be = bool("is_drone_bear_equipped_and_fueled");
-  if (be !== undefined) { out.bomb_bear_fueled = be; out.bear_on_fueled_cost = be; found.push("Bomb Bear equipped & fueled = " + be); }
-  take("bear_fuel_grade", "Bomb Bear fuel grade", (v) => { out.bear_grade = v; }, false);
+  if (be !== undefined) {
+    out.bomb_bear_fueled = be;
+    out.bear_on_fueled_cost = be;
+    out.export_bear_fueled = be;
+    found.push("Bomb Bear equipped & fueled = " + be);
+  }
+  take("bear_fuel_grade", "Bomb Bear fuel grade", (v) => { out.bear_grade = v; out.bear_grade_export = v; }, false);
   const ee = bool("is_drone_elixir_equipped");
   const ef = bool("is_drone_elixir_equipped_and_fueled");
   if (ee !== undefined) { out.elixir_on = ee; found.push("Elixir drone equipped = " + ee); }

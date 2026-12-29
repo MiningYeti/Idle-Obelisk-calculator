@@ -4,7 +4,8 @@ import { compute, SITE_DEFAULTS } from "./gems";
 import keeganSaveNew from "./keegan_save_new.json";
 import ownerSave from "./owner_save.json";
 import { importSave, parseSaveText } from "./save";
-import { applyExportRechargeBuffs, mergeInputs, migrateBombRecharge, STORE_SCHEMA } from "./storage";
+import { applyExportRechargeBuffs, mergeInputs, migrateBearSpawnBase, migrateBombRecharge, migrateStoredInputs, STORE_SCHEMA } from "./storage";
+import { bombBearSpawnMult } from "./gems";
 import { encodeSettings, restoreSettings } from "./save";
 
 function source(result: ReturnType<typeof compute>, key: string) {
@@ -214,13 +215,13 @@ describe("export buff auto-detection rules", () => {
     temp.stats.item_uptime_array[21] = 900;
     const tempReport = importSave(JSON.stringify(temp), SITE_DEFAULTS);
     expect(tempReport.inputs.export_lantern_detected).toBe(true);
-    expect(tempReport.inputs.lootbug_spawn_rate).toBeCloseTo(5.6030174420000005 / 3, 6);
+    expect(tempReport.inputs.lootbug_spawn_rate).toBeCloseTo(5.6030174420000005 / 3 / 2.05, 6);
 
     const banked = cloneOwner();
     banked.stats.item_uptime_array[21] = 8000;
     const bankedReport = importSave(JSON.stringify(banked), SITE_DEFAULTS);
     expect(bankedReport.inputs.export_lantern_detected).toBe(false);
-    expect(bankedReport.inputs.lootbug_spawn_rate).toBeCloseTo(5.6030174420000005, 6);
+    expect(bankedReport.inputs.lootbug_spawn_rate).toBeCloseTo(5.6030174420000005 / 2.05, 6);
   });
 
   it("divides temporary Blue Cow game speed by 2 and keeps banked Blue Cow", () => {
@@ -250,6 +251,65 @@ describe("export buff auto-detection rules", () => {
     const iceReport = importSave(JSON.stringify(iceBanked), SITE_DEFAULTS);
     expect(iceReport.inputs.export_ice_cream_buff).toBe(true);
     expect(iceReport.inputs.bomb_recharge_speed).toBeCloseTo(18.645454, 6);
+  });
+});
+
+describe("Bomb Bear lootbug spawn", () => {
+  const keeganBuys = {
+    lootbug_buy_10x: true,
+    lootbug_buy_relic: true,
+    lootbug_buy_arch: true,
+    lootbug_buy_fishing: true,
+    gem_card: 3, cherry_card: 3, battery_card: 3, d20_card: 3,
+  };
+
+  it("stores Keegan spawn without Bear and reproduces current numbers while Bear stays fueled", () => {
+    const report = importSave(JSON.stringify(ownerSave), SITE_DEFAULTS);
+    expect(bombBearSpawnMult(25)).toBeCloseTo(2.05, 6);
+    expect(report.inputs.export_bear_fueled).toBe(true);
+    expect(report.inputs.lootbug_spawn_rate).toBeCloseTo(5.6030174420000005 / 2.05, 6);
+    const on = compute({ ...report.inputs, ...keeganBuys });
+    expect(on.info.lootbugsPerHour).toBeGreaterThan(0);
+    expect(on.sources.find((s) => s.key === "lootbug")?.perHour).toBeCloseTo(-275.92, 1);
+    expect(on.sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(515.26, 1);
+  });
+
+  it("turning Bear off divides lootbugs/hr and changes Lootbugs net by the 2.05x spawn bonus", () => {
+    const report = importSave(JSON.stringify(ownerSave), SITE_DEFAULTS);
+    const onInputs = { ...report.inputs, ...keeganBuys, bomb_bear_fueled: true, bear_on_fueled_cost: true };
+    const offInputs = { ...onInputs, bomb_bear_fueled: false, bear_on_fueled_cost: false };
+    const on = compute(onInputs);
+    const off = compute(offInputs);
+    expect(on.info.lootbugsPerHour / off.info.lootbugsPerHour).toBeCloseTo(2.05, 6);
+    expect(on.sources.find((s) => s.key === "lootbug")?.perHour).not.toBeCloseTo(off.sources.find((s) => s.key === "lootbug")!.perHour, 1);
+  });
+
+  it("changing Bear grade rescales spawn, and caught-per-hour override bypasses Bear", () => {
+    const report = importSave(JSON.stringify(ownerSave), SITE_DEFAULTS);
+    const grade0 = compute({ ...report.inputs, bomb_bear_fueled: true, bear_grade: 0 });
+    const grade25 = compute({ ...report.inputs, bomb_bear_fueled: true, bear_grade: 25 });
+    expect(grade25.info.lootbugsPerHour / grade0.info.lootbugsPerHour).toBeCloseTo(2.05 / 1.3, 6);
+
+    const overrideOn = compute({ ...report.inputs, bomb_bear_fueled: true, lootbug_caught_ph: 40 });
+    const overrideOff = compute({ ...report.inputs, bomb_bear_fueled: false, lootbug_caught_ph: 40 });
+    expect(overrideOn.info.lootbugsPerHour).toBeCloseTo(40, 6);
+    expect(overrideOff.info.lootbugsPerHour).toBeCloseTo(40, 6);
+  });
+
+  it("migrates schema 2 localStorage that stored spawn with Bear included", () => {
+    const report = importSave(JSON.stringify(ownerSave), SITE_DEFAULTS);
+    const stale = {
+      ...report.inputs,
+      lootbug_spawn_rate: 5.6030174420000005,
+      bomb_bear_fueled: true,
+      bear_grade: 25,
+      export_bear_fueled: false,
+    };
+    const migrated = migrateBearSpawnBase(stale, 2);
+    expect(migrated.migrated).toBe(true);
+    expect(migrated.inputs.lootbug_spawn_rate).toBeCloseTo(5.6030174420000005 / 2.05, 6);
+    expect(compute({ ...migrated.inputs, ...keeganBuys }).sources.find((s) => s.key === "lootbug")?.perHour).toBeCloseTo(-275.92, 1);
+    expect(migrateBearSpawnBase(migrated.inputs, STORE_SCHEMA).migrated).toBe(false);
   });
 });
 
@@ -371,7 +431,7 @@ describe("public defaults and persistence merge", () => {
     expect(fixed.sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(171.75, 2);
     expect(fixed.sources.find((s) => s.key === "lootbug")?.perHour).toBeCloseTo(-396.48, 1);
     expect(fixed.total).toBeCloseTo(1036.54, 2);
-    expect(migrateBombRecharge(migrated.inputs, STORE_SCHEMA).migrated).toBe(false);
+    expect(migrateStoredInputs(migrated.inputs, STORE_SCHEMA).migrated).toBe(false);
   });
 
   it("re-import overwrites stale 10x recharge seconds", () => {

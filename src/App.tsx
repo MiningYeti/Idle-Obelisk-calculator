@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent
 import { Accordion, FieldGrid, NumberField, Section, Segmented, Select, Toggle, ToggleRow } from "./components/Fields";
 import { KEEGAN_DEFAULTS, KEEGAN_IMPORT, KEEGAN_SAVE } from "./lib/exampleSave";
 import { fmt } from "./lib/format";
-import { compute, SITE_DEFAULTS, type Inputs } from "./lib/gems";
+import { bombBearSpawnMult, compute, effectiveLootbugSpawnRate, SITE_DEFAULTS, type Inputs } from "./lib/gems";
 import { encodeSettings, importSave, isSettingsCode, type ImportReport } from "./lib/save";
 import { applyExportCorrections, loadStored, saveStored } from "./lib/storage";
 
@@ -67,7 +67,7 @@ export default function App() {
   );
   const [status, setStatus] = useState<string>(
     stored?.migrated
-      ? "Older saved bomb recharge times were recalculated. Import your ExportStats again if the totals look off."
+      ? "Older saved stats were recalculated, including Bomb Bear's lootbug spawn bonus. Import your ExportStats again if the totals look off."
       : stored
         ? "Showing the stats saved from your last visit."
         : "Paste your ExportStats JSON, upload a file, or load the example save.",
@@ -382,14 +382,19 @@ export default function App() {
             <Toggle label="Megabomb" value={inputs.megabomb} onChange={setBool("megabomb")} />
           </ToggleRow>
         </Accordion>
-        <Accordion title="Lootbugs" summary={`spawn ${fmt(inputs.lootbug_spawn_rate, 2)}× · triple ${fmt(inputs.lootbug_triple_pct, 0)}% · loot ${fmt(inputs.lootbug_loot_mult, 2)}×`} badge={groupBadge(inputs, baseline, imported, LOOTBUG_KEYS)}>
+        <Accordion title="Lootbugs" summary={`base spawn ${fmt(inputs.lootbug_spawn_rate, 2)}× · effective ${fmt(effectiveLootbugSpawnRate(inputs), 2)}× · triple ${fmt(inputs.lootbug_triple_pct, 0)}%`} badge={groupBadge(inputs, baseline, imported, LOOTBUG_KEYS)}>
           <FieldGrid>
-            <NumberField label="Spawn rate (×)" value={inputs.lootbug_spawn_rate} onChange={setNum("lootbug_spawn_rate")} hint="As shown in-game, Bomb Bear included." />
+            <NumberField label="Spawn rate without Bomb Bear (×)" value={inputs.lootbug_spawn_rate} onChange={setNum("lootbug_spawn_rate")} hint="Base rate with Bomb Bear removed. A fueled Bear multiplies it by 1 + (30 + 3 × grade) / 100." />
             <NumberField label="Triple (%)" value={inputs.lootbug_triple_pct} onChange={setNum("lootbug_triple_pct")} />
             <NumberField label="Golden (%)" value={inputs.lootbug_golden_pct} onChange={setNum("lootbug_golden_pct")} />
             <NumberField label="Loot multiplier" value={inputs.lootbug_loot_mult} onChange={setNum("lootbug_loot_mult")} />
             <NumberField label="Gem cost reduction" value={inputs.lootbug_cost_reduction} onChange={setNum("lootbug_cost_reduction")} />
           </FieldGrid>
+          <p className="caption">
+            Effective spawn {fmt(effectiveLootbugSpawnRate(inputs), 2)}×
+            {inputs.bomb_bear_fueled ? ` with Bomb Bear grade ${fmt(inputs.bear_grade, 0)} (${fmt(bombBearSpawnMult(inputs.bear_grade), 2)}×)` : " with Bomb Bear off"}.
+            Caught lootbugs / hour overrides this rate.
+          </p>
         </Accordion>
         <Accordion title="Items & Chaos" summary={`${fmt(inputs.items_per_chest, 0)} items/chest · ${fmt(inputs.worlds_unlocked, 0)} worlds`} badge={groupBadge(inputs, baseline, imported, ITEM_KEYS)}>
           <FieldGrid>
@@ -491,7 +496,7 @@ export default function App() {
             <>
               <p className="caption">
                 Exported bomb recharge speed {fmt(inputs.bomb_recharge_export_speed, 4)}×, effective {fmt(inputs.bomb_recharge_speed, 4)}×.
-                Game speed {fmt(inputs.game_speed, 4)}×. Lootbug spawn {fmt(inputs.lootbug_spawn_rate, 4)}×.
+                Game speed {fmt(inputs.game_speed, 4)}×. Base lootbug spawn {fmt(inputs.lootbug_spawn_rate, 4)}×, effective {fmt(effectiveLootbugSpawnRate(inputs), 4)}×.
               </p>
               <p className="caption">
                 Derived recharge: Gem {fmt(inputs.gem_recharge_s, 2)}s · Cherry {fmt(inputs.cherry_recharge_s, 2)}s · Battery {fmt(inputs.battery_recharge_s, 2)}s · D20 {fmt(inputs.d20_recharge_s, 2)}s.

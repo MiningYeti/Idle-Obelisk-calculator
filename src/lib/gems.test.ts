@@ -4,7 +4,8 @@ import { compute, SITE_DEFAULTS } from "./gems";
 import keeganSaveNew from "./keegan_save_new.json";
 import ownerSave from "./owner_save.json";
 import { importSave, parseSaveText } from "./save";
-import { mergeInputs } from "./storage";
+import { mergeInputs, migrateBombRecharge, STORE_SCHEMA } from "./storage";
+import { encodeSettings, restoreSettings } from "./save";
 
 function source(result: ReturnType<typeof compute>, key: string) {
   return result.sources.find((s) => s.key === key);
@@ -165,5 +166,64 @@ describe("public defaults and persistence merge", () => {
     expect(merged.game_speed).toBe(SITE_DEFAULTS.game_speed);
     expect(merged.lootbug_buy_10x).toBe(SITE_DEFAULTS.lootbug_buy_10x);
     expect(merged.frogger_grade).toBe(SITE_DEFAULTS.frogger_grade);
+  });
+
+  it("migrates pre-fix localStorage that kept the 10x buff inside bomb recharge", () => {
+    const report = importSave(JSON.stringify(ownerSave), SITE_DEFAULTS);
+    const stale = {
+      ...report.inputs,
+      bomb_recharge_speed: 186.45454334707208,
+      gem_recharge_s: 315 / 186.45454334707208,
+      cherry_recharge_s: 330 / 186.45454334707208,
+      battery_recharge_s: 345 / 186.45454334707208,
+      d20_recharge_s: 400 / 186.45454334707208,
+      lootbug_buy_10x: true,
+      lootbug_buy_relic: true,
+      lootbug_buy_arch: true,
+      lootbug_buy_fishing: true,
+    };
+    const staleResult = compute(stale);
+    expect(staleResult.sources.find((s) => s.key === "bombs")?.perHour).toBeGreaterThan(3000);
+    expect(staleResult.sources.find((s) => s.key === "lootbug")?.perHour).toBeGreaterThan(1000);
+
+    const migrated = migrateBombRecharge(stale, 1);
+    expect(migrated.migrated).toBe(true);
+    expect(migrated.inputs.gem_recharge_s).toBeCloseTo(16.89, 2);
+    const fixed = compute(migrated.inputs);
+    expect(fixed.sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(343.51, 2);
+    expect(fixed.sources.find((s) => s.key === "lootbug")?.perHour).toBeCloseTo(-254.57, 1);
+    expect(fixed.total).toBeCloseTo(1350.21, 2);
+    expect(migrateBombRecharge(migrated.inputs, STORE_SCHEMA).migrated).toBe(false);
+  });
+
+  it("re-import overwrites stale 10x recharge seconds", () => {
+    const stalePrev = {
+      ...SITE_DEFAULTS,
+      bomb_recharge_speed: 186.45454334707208,
+      gem_recharge_s: 315 / 186.45454334707208,
+      cherry_recharge_s: 330 / 186.45454334707208,
+      battery_recharge_s: 345 / 186.45454334707208,
+      d20_recharge_s: 400 / 186.45454334707208,
+    };
+    const report = importSave(JSON.stringify(ownerSave), stalePrev);
+    expect(report.inputs.gem_recharge_s).toBeCloseTo(16.89, 2);
+    expect(report.inputs.bomb_recharge_speed).toBeCloseTo(18.6455, 4);
+  });
+
+  it("restoring an old settings code recalculates inflated bomb recharge", () => {
+    const stale = {
+      ...SITE_DEFAULTS,
+      bomb_recharge_speed: 186.45454334707208,
+      gem_recharge_s: 315 / 186.45454334707208,
+      cherry_recharge_s: 330 / 186.45454334707208,
+      battery_recharge_s: 345 / 186.45454334707208,
+      d20_recharge_s: 400 / 186.45454334707208,
+    };
+    const oldCode = JSON.stringify({ iomGemsSettings: 1, inputs: stale });
+    const restored = restoreSettings(JSON.parse(oldCode), SITE_DEFAULTS);
+    expect(restored.error).toBeUndefined();
+    expect(restored.inputs.gem_recharge_s).toBeCloseTo(16.89, 2);
+    const current = restoreSettings(JSON.parse(encodeSettings(SITE_DEFAULTS)), SITE_DEFAULTS);
+    expect(current.inputs.gem_recharge_s).toBe(SITE_DEFAULTS.gem_recharge_s);
   });
 });

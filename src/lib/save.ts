@@ -1,4 +1,5 @@
 import { SITE_DEFAULTS, type Inputs } from "./gems";
+import { migrateBombRecharge } from "./storage";
 
 // ===== Save JSON parsing =====
 export type ImportReport = { inputs: Inputs; found: string[]; missing: string[]; notes: string[]; version?: string; error?: string };
@@ -23,12 +24,12 @@ export function parseSaveText(text: string): { data?: any; error?: string } {
 
 export function encodeSettings(inputs: Inputs): string {
   const normalized: Inputs = { ...inputs, bear_on_fueled_cost: inputs.bomb_bear_fueled };
-  return JSON.stringify({ iomGemsSettings: 1, inputs: normalized });
+  return JSON.stringify({ iomGemsSettings: 1, schemaVersion: 2, inputs: normalized });
 }
 
 export function restoreSettings(root: any, prev: Inputs): ImportReport {
   const fail = (error: string): ImportReport => ({ inputs: prev, found: [], missing: [], notes: [], error });
-  if (root.iomGemsSettings !== 1 || !root.inputs || typeof root.inputs !== "object" || Array.isArray(root.inputs)) {
+  if ((root.iomGemsSettings !== 1 && root.iomGemsSettings !== 2) || !root.inputs || typeof root.inputs !== "object" || Array.isArray(root.inputs)) {
     return fail("That settings code isn't a version this calculator can read.");
   }
   const out: Inputs = { ...prev };
@@ -45,7 +46,12 @@ export function restoreSettings(root: any, prev: Inputs): ImportReport {
   }
   out.bear_on_fueled_cost = out.bomb_bear_fueled;
   if (out.frogger_fueled) out.frogger_on = true;
-  return { inputs: out, found: [], missing: [], notes: [] };
+  const schemaVersion = typeof root.schemaVersion === "number" ? root.schemaVersion : 1;
+  const migrated = migrateBombRecharge(out, schemaVersion);
+  const notes = migrated.migrated
+    ? ["Bomb recharge times in that settings code were recalculated because they came from an older calculator version that kept the 10x buff in the recharge speed."]
+    : [];
+  return { inputs: migrated.inputs, found: [], missing: [], notes };
 }
 
 export function isSettingsCode(text: string): boolean {

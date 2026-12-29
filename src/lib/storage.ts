@@ -1,9 +1,10 @@
 import { SITE_DEFAULTS, type Inputs } from "./gems";
 
 export const STORE_KEY = "iom-gems-calculator:v1";
+export const STORE_SCHEMA = 2;
 
 export type StoredReport = { found: string[]; missing: string[]; notes: string[]; version?: string };
-export type Stored = { inputs: Inputs; savedAt?: string; version?: string; report?: StoredReport | null };
+export type Stored = { inputs: Inputs; savedAt?: string; version?: string; report?: StoredReport | null; migrated?: boolean; schemaVersion?: number };
 
 function isFiniteNumber(v: unknown): v is number {
   return typeof v === "number" && Number.isFinite(v);
@@ -27,6 +28,36 @@ export function mergeInputs(base: Inputs, patch: unknown): Inputs {
   return out;
 }
 
+export function recomputeBombRecharge(inputs: Inputs, speed: number): Inputs {
+  if (!(speed > 0)) return inputs;
+  return {
+    ...inputs,
+    bomb_recharge_speed: speed,
+    gem_recharge_s: 315 / speed,
+    cherry_recharge_s: 330 / speed,
+    battery_recharge_s: 345 / speed,
+    d20_recharge_s: 400 / speed,
+  };
+}
+
+// Older imports stored bomb_recharge_speed while the 10x buff was active.
+// Those saves have a very high speed and gem recharge under 4 seconds.
+export function migrateBombRecharge(inputs: Inputs, schemaVersion: number): { inputs: Inputs; migrated: boolean } {
+  if (schemaVersion >= STORE_SCHEMA) return { inputs, migrated: false };
+  const speed = inputs.bomb_recharge_speed;
+  const gem = inputs.gem_recharge_s;
+  if (speed >= 80 && gem > 0 && gem < 4) {
+    return { inputs: recomputeBombRecharge(inputs, speed / 10), migrated: true };
+  }
+  if (speed > 0) {
+    const expected = 315 / speed;
+    if (Math.abs(expected - gem) / expected > 0.02) {
+      return { inputs: recomputeBombRecharge(inputs, speed), migrated: true };
+    }
+  }
+  return { inputs, migrated: false };
+}
+
 export function loadStored(): Stored | null {
   try {
     const raw = window.localStorage.getItem(STORE_KEY);
@@ -41,7 +72,10 @@ export function loadStored(): Stored | null {
             version: typeof v.report.version === "string" ? v.report.version : undefined,
           }
         : null;
-      return { inputs: mergeInputs(SITE_DEFAULTS, v.inputs), savedAt: v.savedAt, version: v.version, report };
+      const schemaVersion = typeof v.schemaVersion === "number" ? v.schemaVersion : 1;
+      const merged = mergeInputs(SITE_DEFAULTS, v.inputs);
+      const migrated = migrateBombRecharge(merged, schemaVersion);
+      return { inputs: migrated.inputs, savedAt: v.savedAt, version: v.version, report, migrated: migrated.migrated, schemaVersion: STORE_SCHEMA };
     }
   } catch { /* storage unavailable */ }
   return null;
@@ -49,7 +83,7 @@ export function loadStored(): Stored | null {
 
 export function saveStored(inputs: Inputs, version?: string, report?: StoredReport | null): boolean {
   try {
-    window.localStorage.setItem(STORE_KEY, JSON.stringify({ inputs, version, report: report ?? null, savedAt: new Date().toISOString() }));
+    window.localStorage.setItem(STORE_KEY, JSON.stringify({ schemaVersion: STORE_SCHEMA, inputs, version, report: report ?? null, savedAt: new Date().toISOString() }));
     return true;
   } catch { return false; }
 }

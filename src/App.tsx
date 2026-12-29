@@ -66,9 +66,11 @@ export default function App() {
       : null,
   );
   const [status, setStatus] = useState<string>(
-    stored
-      ? "Showing the stats saved from your last visit."
-      : "Paste your ExportStats JSON, upload a file, or load the example save.",
+    stored?.migrated
+      ? "Older saved bomb recharge times were recalculated. Import your ExportStats again if the totals look off."
+      : stored
+        ? "Showing the stats saved from your last visit."
+        : "Paste your ExportStats JSON, upload a file, or load the example save.",
   );
   const [showAllRows, setShowAllRows] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);

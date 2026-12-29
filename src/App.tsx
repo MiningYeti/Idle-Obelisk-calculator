@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent } from "react";
-import { Accordion, BoostDot, CompactNumber, FieldGrid, Help, NumberField, Section, Segmented, Select, Toggle, ToggleRow } from "./components/Fields";
-import { BOOST_BY_ID, BOOSTS, boostActive, boostChipsByRow, droneBoostId, type BoostChip } from "./lib/boosts";
+import { Accordion, BoostDot, CompactNumber, FieldGrid, Help, HintLabel, NumberField, Section, Segmented, Select, Toggle, ToggleRow } from "./components/Fields";
+import { BOOST_BY_ID, BOOSTS, CHIP_HINTS, boostActive, boostChipsByRow, droneBoostId, type BoostChip } from "./lib/boosts";
+import { bankFillMinutes } from "./lib/checkPanel";
 import { KEEGAN_DEFAULTS, KEEGAN_SAVE } from "./lib/exampleSave";
 import { fmt } from "./lib/format";
 import { bombBearSpawnMult, compute, effectiveLootbugSpawnRate, SITE_DEFAULTS, type Inputs } from "./lib/gems";
@@ -76,6 +77,9 @@ export default function App() {
   );
   const [showAllRows, setShowAllRows] = useState(false);
   const [checkOpen, setCheckOpen] = useState(Boolean(stored));
+  const [buysOpen, setBuysOpen] = useState(() => {
+    try { return window.localStorage.getItem("iom-gems-calculator:buys-open") === "1"; } catch { return false; }
+  });
   const [debugOpen, setDebugOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const settingsRef = useRef<HTMLTextAreaElement>(null);
@@ -167,6 +171,8 @@ export default function App() {
     setStatus("Reset to generic site defaults.");
   };
 
+  const buysOn = result.buys.filter((buy) => inputs[buy.key]).length;
+  const buysNet = result.buys.filter((buy) => inputs[buy.key]).reduce((sum, buy) => sum + buy.netPerHour, 0);
   const total = result.total;
   const visible = result.sources.filter((s) => showAllRows || Math.abs(s.perHour) > 0.005);
   const gains = visible.filter((s) => s.perHour >= 0).sort((a, b) => b.perHour - a.perHour);
@@ -257,38 +263,38 @@ export default function App() {
           </div>
         </div>
         <div className="boost-legend" aria-label="Boost source colors">
-          {BOOSTS.filter((boost) => ["elixir", "bear", "lootbug10x", "lootbugChests", "chaos", "cards", "founder", "frogger"].includes(boost.id) || boostActive(inputs, boost.id)).map((boost) => (
+          {BOOSTS.filter((boost) => boost.id !== "cards" && (["elixir", "bear", "lootbug10x", "lootbugChests", "chaos", "founder", "frogger"].includes(boost.id) || boostActive(inputs, boost.id))).map((boost) => (
             <span className="boost-legend-item" key={boost.id}>
               <BoostDot color={boost.color} label={boost.label} />
               {boost.label}
             </span>
           ))}
-          <span className="boost-legend-item"><BoostDot color="#9aabbc" label="Base" />Base</span>
-          <span className="boost-legend-item"><BoostDot color="#9aabbc" label="Other" />Other</span>
+          <span className="boost-legend-item"><BoostDot color="#7dd3c7" label="Base" />Base</span>
+          <span className="boost-legend-item"><BoostDot color="#9aabbc" label="Other buys" />Other buys</span>
         </div>
         <p className="caption boost-note">Chips split each row between the things that boost it and add up to the row.</p>
         <div className="breakdown">
           {gains.map((s) => (
             <div className="src-row" key={s.key}>
-              <div className="src-name">{s.label}</div>
+              <div className="src-name"><HintLabel text={ROW_HINTS[s.key] ?? s.label}>{s.label}</HintLabel></div>
               <div className="src-nums">
                 <span>{fmt(s.perHour, 1)}/h</span>
                 <span>{fmt(s.perHour * 24, 0)}/d</span>
               </div>
               <BoostChips chips={boostChips[s.key]} />
-              <div className="src-bar"><div className="bar-fill" style={{ width: `${(Math.abs(s.perHour) / maxAbs) * 100}%` }} /></div>
+              <SourceBar perHour={s.perHour} maxAbs={maxAbs} chips={boostChips[s.key]} />
             </div>
           ))}
           {costs.length > 0 ? <div className="cost-label">Costs</div> : null}
           {costs.map((s) => (
             <div className="src-row cost" key={s.key}>
-              <div className="src-name">{s.label}</div>
+              <div className="src-name"><HintLabel text={ROW_HINTS[s.key] ?? s.label}>{s.label}</HintLabel></div>
               <div className="src-nums">
                 <span>{fmt(s.perHour, 1)}/h</span>
                 <span>{fmt(s.perHour * 24, 0)}/d</span>
               </div>
               <BoostChips chips={boostChips[s.key]} />
-              <div className="src-bar"><div className="bar-fill neg" style={{ width: `${(Math.abs(s.perHour) / maxAbs) * 100}%` }} /></div>
+              <SourceBar perHour={s.perHour} maxAbs={maxAbs} chips={boostChips[s.key]} negative />
             </div>
           ))}
         </div>
@@ -304,10 +310,10 @@ export default function App() {
       >
         <summary>
           <span className="acc-title">Check against your game</span>
-          <span className="acc-summary">Stats page values from this save</span>
+          <span className="acc-summary">A few stats to match in game</span>
         </summary>
         <div className="acc-body">
-          <dl className="check-list">
+          <dl className="check-list compact-check">
             {checkRows.map((row) => (
               <div className="check-row" key={row.label}>
                 <dt>{row.label}</dt>
@@ -315,6 +321,9 @@ export default function App() {
               </div>
             ))}
           </dl>
+          <p className="caption">
+            <a href="#imported-stats">Full imported stats at the bottom</a>
+          </p>
         </div>
       </details>
 
@@ -432,7 +441,21 @@ export default function App() {
         </Accordion>
       </Section>
 
-      <Section heading="Lootbug buys" caption="Gem return is the extra gems from turning the buy on, before its cost. Golden lootbugs already grant the buff for free.">
+      <details
+        className="accordion"
+        open={buysOpen}
+        onToggle={(event) => {
+          const open = event.currentTarget.open;
+          setBuysOpen(open);
+          try { window.localStorage.setItem("iom-gems-calculator:buys-open", open ? "1" : "0"); } catch { /* storage unavailable */ }
+        }}
+      >
+        <summary>
+          <span className="acc-title">Lootbug buys</span>
+          <span className="acc-summary">{buysOn} on · net {buysNet >= 0 ? "+" : "−"}{fmt(Math.abs(buysNet), 1)}/h</span>
+        </summary>
+        <div className="acc-body">
+        <p className="caption">Gem return is the extra gems from turning the buy on, before its cost. Golden lootbugs already grant the buff for free.</p>
         <div className="buy-list">
           {result.buys.map((buy) => (
             <div className="buy-row" key={buy.key}>
@@ -462,11 +485,22 @@ export default function App() {
             </div>
           ))}
         </div>
-      </Section>
+        </div>
+      </details>
 
-      <section className="card">
+      <section className="card" id="imported-stats">
         <h2>Imported stats</h2>
         <p className="caption">Auto-filled from the save. Collapsed by default, still editable.</p>
+        <p className="caption">
+          Bomb recharge {fmt(inputs.bomb_recharge_speed, 4)}×.
+          Recharge seconds, game / real: Gem {fmt(inputs.gem_recharge_s, 2)} / {fmt(inputs.gem_recharge_s / Math.max(0.0001, inputs.game_speed), 2)}s,
+          Cherry {fmt(inputs.cherry_recharge_s, 2)} / {fmt(inputs.cherry_recharge_s / Math.max(0.0001, inputs.game_speed), 2)}s,
+          Battery {fmt(inputs.battery_recharge_s, 2)} / {fmt(inputs.battery_recharge_s / Math.max(0.0001, inputs.game_speed), 2)}s,
+          D20 {fmt(inputs.d20_recharge_s, 2)} / {fmt(inputs.d20_recharge_s / Math.max(0.0001, inputs.game_speed), 2)}s.
+          Freebie cooldown {fmt(inputs.freebie_timer_sec / Math.max(0.0001, inputs.game_speed), 1)}s real,
+          {fmt(result.info.freebiesPerHour, 1)} freebies/h, bank fill {fmt(bankFillMinutes(inputs), 1)} min.
+          Lootbugs caught {fmt(result.info.lootbugsPerHour, 1)}/h.
+        </p>
         <Accordion title="Freebies" summary={`${fmt(inputs.freebie_gems, 0)} gems · ${fmt(inputs.freebie_timer_sec, 0)}s timer · ${fmt(inputs.jackpot_pct, 0)}% jackpot`} badge={groupBadge(inputs, baseline, imported, FREEBIE_KEYS)}>
           <FieldGrid>
             <NumberField label="Game speed (×)" value={inputs.game_speed} onChange={setNum("game_speed")} />
@@ -657,6 +691,55 @@ export default function App() {
   );
 }
 
+const ROW_HINTS: Record<string, string> = {
+  freebie: "Gems from freebie claims, including jackpots and instant refreshes.",
+  stonks: "Extra gems from Stonks procs on freebie claims.",
+  shards: "Skill shards from freebies, counted at 12.5 gems each.",
+  gifts: "Gem value of gifts from the Statue of Soprano.",
+  founder: "Gems from Founder supply drops.",
+  lobster: "A supply-drop jackpot that fills the freebie bank.",
+  bombs: "Gems from bomb hits, including cherry charges from golden lootbugs.",
+  magnet: "Gems from Charge Magnets found in item chests.",
+  lootbug: "Gems from lootbugs minus the gems spent on the lootbug buys you have on.",
+  lootfrog: "Gem value of lootfrogs spawned while Frogger is fueled.",
+  frogger_bombs: "Extra gem bombs fired by the Frogger drone.",
+  fuel: "Gems spent keeping fueled drones running, such as Elixir, Bomb Bear, and Starburst.",
+  extra: "Manual gems per hour from the Overrides field.",
+};
+
+function SourceBar({
+  perHour,
+  maxAbs,
+  chips,
+  negative,
+}: {
+  perHour: number;
+  maxAbs: number;
+  chips?: BoostChip[];
+  negative?: boolean;
+}) {
+  const width = `${(Math.abs(perHour) / maxAbs) * 100}%`;
+  const parts = (chips ?? []).filter((chip) => Math.abs(chip.perHour) > 0.0001);
+  const share = parts.reduce((sum, chip) => sum + Math.abs(chip.perHour), 0);
+  return (
+    <div className="src-bar">
+      {parts.length > 0 && share > 0 ? (
+        <div className="bar-fill stacked" style={{ width }}>
+          {parts.map((chip) => (
+            <div
+              className="bar-seg"
+              key={chip.id}
+              style={{ width: `${(Math.abs(chip.perHour) / share) * 100}%`, background: chip.color }}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className={"bar-fill" + (negative ? " neg" : "")} style={{ width }} />
+      )}
+    </div>
+  );
+}
+
 function BoostChips({ chips }: { chips?: BoostChip[] }) {
   if (!chips || chips.length === 0) return null;
   return (
@@ -666,6 +749,7 @@ function BoostChips({ chips }: { chips?: BoostChip[] }) {
           {chip.id === "base" || chip.id === "other"
             ? `${chip.label} ${chip.perHour < 0 ? "−" : ""}${fmt(Math.abs(chip.perHour), 1)}/h`
             : `${chip.label} ${chip.perHour >= 0 ? "+" : "−"}${fmt(Math.abs(chip.perHour), 1)}/h`}
+          <Help text={chip.hint ?? CHIP_HINTS[chip.id]} />
         </span>
       ))}
     </div>

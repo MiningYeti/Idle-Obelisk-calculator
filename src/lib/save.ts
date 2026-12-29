@@ -1,5 +1,5 @@
 import { SITE_DEFAULTS, type Inputs } from "./gems";
-import { migrateBombRecharge } from "./storage";
+import { applyExportCorrections, BANKED_BUFF_SECONDS, migrateBombRecharge } from "./storage";
 
 // ===== Save JSON parsing =====
 export type ImportReport = { inputs: Inputs; found: string[]; missing: string[]; notes: string[]; version?: string; error?: string };
@@ -60,6 +60,80 @@ export function isSettingsCode(text: string): boolean {
     Object.prototype.hasOwnProperty.call(parsed.data, "iomGemsSettings"));
 }
 
+function uptimeAt(values: number[] | undefined, index: number): number {
+  if (!values || values.length <= index || !Number.isFinite(values[index])) return 0;
+  return values[index];
+}
+
+function applyDetectedExportBuffs(
+  s: any,
+  out: Inputs,
+  found: string[],
+  notes: string[],
+  rsExported: number | undefined,
+): void {
+  const itemUptime = Array.isArray(s.item_uptime_array) ? s.item_uptime_array.map((x: any) => Number(x)) : undefined;
+  const lbUptime = Array.isArray(s.lootbug_and_elixir_uptime_array) ? s.lootbug_and_elixir_uptime_array.map((x: any) => Number(x)) : undefined;
+  const uptime10x = uptimeAt(lbUptime, 2);
+  const uptimeIce = uptimeAt(itemUptime, 19);
+  const uptimeChaos = uptimeAt(itemUptime, 9);
+  const uptimeCow = uptimeAt(itemUptime, 13);
+  const uptimeLantern = uptimeAt(itemUptime, 21);
+  const uptimeMagnet = uptimeAt(itemUptime, 8);
+
+  out.export_uptime_10x = uptime10x;
+  out.export_uptime_ice_cream = uptimeIce;
+  out.export_uptime_chaos = uptimeChaos;
+  out.export_uptime_blue_cow = uptimeCow;
+  out.export_uptime_lantern = uptimeLantern;
+  out.export_uptime_charge_magnet = uptimeMagnet;
+
+  // 10x is temporary only while some time remains and less than an hour is banked.
+  const tenXTemp = uptime10x > 0 && uptime10x < BANKED_BUFF_SECONDS;
+  // Ice Cream's 2.5x on exported bomb recharge is treated as an export artifact whenever the item is active.
+  const iceCreamActive = uptimeIce > 0;
+  const chaosBanked = uptimeChaos >= BANKED_BUFF_SECONDS;
+  const chaosTemp = uptimeChaos > 0 && uptimeChaos < BANKED_BUFF_SECONDS;
+  const cowTemp = uptimeCow > 0 && uptimeCow < BANKED_BUFF_SECONDS;
+  const lanternTemp = uptimeLantern > 0 && uptimeLantern < BANKED_BUFF_SECONDS;
+
+  out.export_10x_detected = tenXTemp;
+  out.export_ice_cream_detected = iceCreamActive;
+  out.export_chaos_banked_detected = chaosBanked;
+  out.export_chaos_temp_detected = chaosTemp;
+  out.export_blue_cow_detected = cowTemp;
+  out.export_lantern_detected = lanternTemp;
+  out.export_10x_buff = tenXTemp;
+  out.export_ice_cream_buff = iceCreamActive;
+  out.export_chaos_temp_buff = chaosTemp;
+  out.export_blue_cow_buff = cowTemp;
+  out.export_lantern_buff = lanternTemp;
+
+  if (chaosBanked) out.chaos_100 = true;
+  else if (chaosTemp) out.chaos_100 = false;
+
+  Object.assign(out, applyExportCorrections(out));
+
+  if (rsExported !== undefined && rsExported > 0) {
+    const rs = out.bomb_recharge_speed;
+    const buffBits: string[] = [];
+    if (tenXTemp) buffBits.push("10x Bomb Recharge");
+    if (iceCreamActive) buffBits.push("Ice Cream");
+    if (chaosTemp) buffBits.push("temporary Chaos Totem");
+    found.push("Bomb recharge speed = " + (Math.round(rs * 10000) / 10000) + "x" + (buffBits.length ? " (export was " + (Math.round(rsExported * 10000) / 10000) + "x while " + buffBits.join(" and ") + " " + (buffBits.length > 1 ? "were" : "was") + " active; divided by 10 / 2.5 / 2 as needed)" : "") + " → Gem/Cherry/Battery/D20 recharge " + [315, 330, 345, 400].map((b) => (b / rs).toFixed(2)).join(" / ") + " s  [bomb_recharge_speed, base cooldowns from wiki]");
+    notes.push("Bomb recharge seconds are derived as the wiki base cooldown (Gem 315, Cherry 330, Battery 345, D20 400 s) ÷ bomb_recharge_speed. Check them against your bomb tooltips if they differ.");
+    if (tenXTemp) notes.push("Your export was taken while the 10x Bomb Recharge buff was active, so its bomb recharge speed was divided by 10. The average 10x uptime from Lootbugs and the Elixir drone is counted separately.");
+    if (iceCreamActive) notes.push("Your export was taken while Ice Cream was active, so its bomb recharge speed was divided by 2.5.");
+    if (chaosTemp) notes.push("Your export was taken while Chaos Totem was temporary, so its bomb recharge speed was divided by 2 and Chaos 100% uptime was left off.");
+    if (chaosBanked) notes.push("Chaos Totem is banked in this export, so Chaos 100% uptime was turned on.");
+  }
+  if (cowTemp) notes.push("Blue Cow was temporary in this export, so game speed was divided by 2.");
+  if (uptimeCow >= BANKED_BUFF_SECONDS) notes.push("Blue Cow is banked in this export, so game speed was kept.");
+  if (lanternTemp) notes.push("Lootbug Lantern was temporary in this export, so lootbug spawn rate was divided by 3.");
+  if (uptimeLantern >= BANKED_BUFF_SECONDS) notes.push("Lootbug Lantern is banked in this export, so lootbug spawn rate was kept.");
+  if (tenXTemp) found.push("10x Bomb Recharge divided by 10  [lootbug_and_elixir_uptime_array[2]]");
+}
+
 export function importSave(text: string, prev: Inputs): ImportReport {
   const parsed = parseSaveText(text);
   if (!parsed.data) return { inputs: prev, found: [], missing: [], notes: [], error: parsed.error };
@@ -89,7 +163,7 @@ export function importSave(text: string, prev: Inputs): ImportReport {
     return { inputs: prev, found: [], missing: [], notes: [], error: "This JSON doesn't contain Idle Obelisk Miner ExportStats fields (no stats.freebie_cooldown_seconds / game_speed_multi)." };
   }
 
-  take("game_speed_multi", "Game speed", (v) => { out.game_speed = v; });
+  take("game_speed_multi", "Game speed", (v) => { out.game_speed = v; out.game_speed_export = v; });
   take("obelisk_level", "Obelisk level", (v) => { out.obelisk_level = Math.trunc(v); });
   take("freebie_gems_bonus", "Freebie gems", (v) => { out.freebie_gems = v; });
   take("freebie_cooldown_seconds", "Freebie cooldown (s)", (v) => { out.freebie_timer_sec = v; });
@@ -110,20 +184,8 @@ export function importSave(text: string, prev: Inputs): ImportReport {
   take("bomb_free_chance", "Free bomb chance %", (v) => { out.free_bomb_pct = v; });
   take("bomb_cherry3x_chance", "Cherry 3x charge chance %", (v) => { out.cherry3x_pct = v; });
   const rsExported = num("bomb_recharge_speed");
-  // The export's bomb_recharge_speed includes temporary buffs active at export time.
-  // lootbug_and_elixir_uptime_array[2] is the 10x Bomb Recharge buff: > 0 while active, small negative while inactive.
-  // The calculator adds the average 10x uptime separately, so divide the active 10x back out.
-  const lbUptime = arr("lootbug_and_elixir_uptime_array");
-  const tenXBuffActive = !!lbUptime && lbUptime.length > 2 && Number.isFinite(lbUptime[2]) && lbUptime[2] > 0;
-  const rs = rsExported !== undefined && tenXBuffActive ? rsExported / 10 : rsExported;
-  if (rs === undefined || rs <= 0) missing.push("Bomb recharge speed (bomb_recharge_speed)");
-  else {
-    out.bomb_recharge_speed = rs;
-    out.gem_recharge_s = 315 / rs; out.cherry_recharge_s = 330 / rs; out.battery_recharge_s = 345 / rs; out.d20_recharge_s = 400 / rs;
-    found.push("Bomb recharge speed = " + (Math.round(rs * 10000) / 10000) + "x" + (tenXBuffActive ? " (export was " + (Math.round((rsExported ?? 0) * 10000) / 10000) + "x while 10x Bomb Recharge was active, divided by 10)" : "") + " → Gem/Cherry/Battery/D20 recharge " + [315, 330, 345, 400].map((b) => (b / rs).toFixed(2)).join(" / ") + " s  [bomb_recharge_speed, base cooldowns from wiki]");
-    notes.push("Bomb recharge seconds are derived as the wiki base cooldown (Gem 315, Cherry 330, Battery 345, D20 400 s) ÷ bomb_recharge_speed. Check them against your bomb tooltips if they differ.");
-    if (tenXBuffActive) notes.push("Your export was taken while the 10x Bomb Recharge buff was active, so its bomb recharge speed is 10x higher than normal. It was divided by 10, because the average 10x uptime from Lootbugs and the Elixir drone is counted separately.");
-  }
+  if (rsExported === undefined || rsExported <= 0) missing.push("Bomb recharge speed (bomb_recharge_speed)");
+  else out.bomb_recharge_export_speed = rsExported;
   const ws = arr("workshop_array");
   if (!ws) missing.push("D20 charges / bomb unlocks (workshop_array)");
   else {
@@ -140,7 +202,7 @@ export function importSave(text: string, prev: Inputs): ImportReport {
   take("chest_items_bonus", "Items per item chest", (v) => { out.items_per_chest = v; });
 
   // Lootbugs
-  take("lootbug_spawn_rate", "Lootbug spawn rate", (v) => { out.lootbug_spawn_rate = v; });
+  take("lootbug_spawn_rate", "Lootbug spawn rate", (v) => { out.lootbug_spawn_rate = v; out.lootbug_spawn_export = v; });
   take("lootbug_triple_chance", "Triple lootbug %", (v) => { out.lootbug_triple_pct = v; });
   take("lootbug_golden_chance", "Golden lootbug %", (v) => { out.lootbug_golden_pct = v; });
   take("lootbug_loot_multi", "Lootbug loot multiplier", (v) => { out.lootbug_loot_mult = v; });
@@ -209,6 +271,8 @@ export function importSave(text: string, prev: Inputs): ImportReport {
   take("coal_fuel_save_chance", "Fuel save chance %", (v) => { out.fuel_save_pct = v; });
   const rod = num("fishing_rod_power");
   if (rod !== undefined) out.fishing_unlocked = rod > 0;
+
+  applyDetectedExportBuffs(s, out, found, notes, rsExported);
 
   missing.push("Skill shard chance from freebies (not in export; site default 12%)");
   missing.push("Founder status and VIP Lounge level (not in export)");

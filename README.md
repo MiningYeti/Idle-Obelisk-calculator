@@ -22,6 +22,8 @@ Then on the calculator:
 
 The page also accepts CSV-quoted wrapped JSON and JSON stored as a string. Importing only overwrites stats that are present in the export and keeps your manual inputs.
 
+Import also auto-detects export buffs from item and lootbug uptime arrays. Temporary 10× Bomb Recharge, Ice Cream, Chaos Totem, Blue Cow, and Lootbug Lantern are corrected silently. Banked Chaos Totem turns on Chaos 100% uptime. A collapsed Debug section at the bottom of the page lists each detected buff, seconds left, the correction applied, derived recharge seconds, and override switches.
+
 All inputs, including manual ones, are saved in this browser's `localStorage` and restored on the next visit. You can also copy the **settings code** and paste it back later to restore every field.
 
 ## Local development

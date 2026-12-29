@@ -4,7 +4,7 @@ import { KEEGAN_DEFAULTS, KEEGAN_IMPORT, KEEGAN_SAVE } from "./lib/exampleSave";
 import { fmt } from "./lib/format";
 import { compute, SITE_DEFAULTS, type Inputs } from "./lib/gems";
 import { encodeSettings, importSave, isSettingsCode, type ImportReport } from "./lib/save";
-import { loadStored, saveStored } from "./lib/storage";
+import { applyExportCorrections, loadStored, saveStored } from "./lib/storage";
 
 type NumKey = { [K in keyof Inputs]: Inputs[K] extends number ? K : never }[keyof Inputs];
 type BoolKey = { [K in keyof Inputs]: Inputs[K] extends boolean ? K : never }[keyof Inputs];
@@ -73,6 +73,7 @@ export default function App() {
         : "Paste your ExportStats JSON, upload a file, or load the example save.",
   );
   const [showAllRows, setShowAllRows] = useState(false);
+  const [debugOpen, setDebugOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const settingsRef = useRef<HTMLTextAreaElement>(null);
   const [copyStatus, setCopyStatus] = useState<string>("");
@@ -85,6 +86,9 @@ export default function App() {
   const result = useMemo(() => compute(inputs), [inputs]);
   const setNum = (k: NumKey) => (v: number) => setInputs((s) => ({ ...s, [k]: v }));
   const setBool = (k: BoolKey) => (v: boolean) => setInputs((s) => ({ ...s, [k]: v }));
+  const setExportBuff = (k: "export_10x_buff" | "export_ice_cream_buff" | "export_chaos_temp_buff" | "export_blue_cow_buff" | "export_lantern_buff") => (v: boolean) => {
+    setInputs((s) => applyExportCorrections({ ...s, [k]: v }));
+  };
 
   const applyText = (text: string) => {
     const rep = importSave(text, inputs);
@@ -474,7 +478,46 @@ export default function App() {
       <footer className="footnote">
         Math comes from ObeliskFarm (arisboeuf.github.io/ObeliskFarm): the Gem EV, Bombs, Lootbug, Drone and Items modules, source as of Dec 12, 2026. Base bomb cooldowns and the drone suit index come from the Idle Obelisk Miner wiki. Save JSON keys follow the game's ExportStats format.
         {" "}Math ported from <a href="https://arisboeuf.github.io/ObeliskFarm/">ObeliskFarm</a> and the IOM wiki.
+        {" "}
+        <button type="button" className="debug-link" onClick={() => setDebugOpen((v) => !v)} aria-expanded={debugOpen}>
+          Debug
+        </button>
       </footer>
+      {debugOpen ? (
+        <section className="card debug-panel">
+          <h2>Debug</h2>
+          <p className="caption">Temporary export buffs are detected automatically. Use these switches only if the import guessed wrong.</p>
+          {inputs.bomb_recharge_export_speed > 0 || inputs.game_speed_export > 0 ? (
+            <>
+              <p className="caption">
+                Exported bomb recharge speed {fmt(inputs.bomb_recharge_export_speed, 4)}×, effective {fmt(inputs.bomb_recharge_speed, 4)}×.
+                Game speed {fmt(inputs.game_speed, 4)}×. Lootbug spawn {fmt(inputs.lootbug_spawn_rate, 4)}×.
+              </p>
+              <p className="caption">
+                Derived recharge: Gem {fmt(inputs.gem_recharge_s, 2)}s · Cherry {fmt(inputs.cherry_recharge_s, 2)}s · Battery {fmt(inputs.battery_recharge_s, 2)}s · D20 {fmt(inputs.d20_recharge_s, 2)}s.
+              </p>
+              <ul className="found-list">
+                <li>10× Bomb Recharge: {fmt(inputs.export_uptime_10x, 2)}s left. {inputs.export_10x_buff ? "Divided bomb recharge speed by 10." : inputs.export_10x_detected ? "Detected, override off, no divide." : inputs.export_uptime_10x >= 3600 ? "Banked, treated as permanent, no divide." : "Inactive, no correction."}</li>
+                <li>Ice Cream: {fmt(inputs.export_uptime_ice_cream, 2)}s left. {inputs.export_ice_cream_buff ? "Divided bomb recharge speed by 2.5." : inputs.export_ice_cream_detected ? "Detected, override off, no divide." : "Inactive, no correction."}</li>
+                <li>Chaos Totem: {fmt(inputs.export_uptime_chaos, 2)}s left. {inputs.export_chaos_banked_detected ? (inputs.chaos_100 ? "Banked, Chaos 100% uptime on." : "Banked, Chaos 100% uptime overridden off.") : inputs.export_chaos_temp_buff ? "Temporary, divided bomb recharge speed by 2 and left Chaos 100% off." : inputs.export_chaos_temp_detected ? "Temporary Chaos detected, override off, no divide." : "Inactive, no correction."}</li>
+                <li>Blue Cow: {fmt(inputs.export_uptime_blue_cow, 2)}s left. {inputs.export_blue_cow_buff ? "Temporary, divided game speed by 2." : inputs.export_blue_cow_detected ? "Temporary Blue Cow detected, override off, game speed kept." : inputs.export_uptime_blue_cow >= 3600 ? "Banked, kept game speed." : "Inactive, no correction."}</li>
+                <li>Lootbug Lantern: {fmt(inputs.export_uptime_lantern, 2)}s left. {inputs.export_lantern_buff ? "Temporary, divided lootbug spawn rate by 3." : inputs.export_lantern_detected ? "Temporary lantern detected, override off, spawn rate kept." : inputs.export_uptime_lantern >= 3600 ? "Banked, kept lootbug spawn rate." : "Inactive, no correction."}</li>
+                <li>Charge Magnet: {fmt(inputs.export_uptime_charge_magnet, 2)}s left. No import correction.</li>
+              </ul>
+              <ToggleRow>
+                <Toggle label="10x Bomb Recharge buff active in this export" value={inputs.export_10x_buff} onChange={setExportBuff("export_10x_buff")} hint="Divides the exported bomb recharge speed by 10." />
+                <Toggle label="Ice Cream active in this export" value={inputs.export_ice_cream_buff} onChange={setExportBuff("export_ice_cream_buff")} hint="Divides the exported bomb recharge speed by 2.5." />
+                <Toggle label="Temporary Chaos Totem in this export" value={inputs.export_chaos_temp_buff} onChange={setExportBuff("export_chaos_temp_buff")} hint="Divides the exported bomb recharge speed by 2." />
+                <Toggle label="Chaos 100% uptime from banked Chaos Totem" value={inputs.chaos_100} onChange={setBool("chaos_100")} hint="Turn on when recharge times already include Chaos Totem." />
+                <Toggle label="Temporary Blue Cow in this export" value={inputs.export_blue_cow_buff} onChange={setExportBuff("export_blue_cow_buff")} hint="Divides the exported game speed by 2." />
+                <Toggle label="Temporary Lootbug Lantern in this export" value={inputs.export_lantern_buff} onChange={setExportBuff("export_lantern_buff")} hint="Divides the exported lootbug spawn rate by 3." />
+              </ToggleRow>
+            </>
+          ) : (
+            <p className="caption">Import a save to detect export buffs and show derived recharge seconds.</p>
+          )}
+        </section>
+      ) : null}
     </div>
   );
 }

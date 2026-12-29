@@ -1,7 +1,7 @@
-import { SITE_DEFAULTS, type Inputs } from "./gems";
+import { bombBearSpawnMult, SITE_DEFAULTS, type Inputs } from "./gems";
 
 export const STORE_KEY = "iom-gems-calculator:v1";
-export const STORE_SCHEMA = 2;
+export const STORE_SCHEMA = 3;
 
 export type StoredReport = { found: string[]; missing: string[]; notes: string[]; version?: string };
 export type Stored = { inputs: Inputs; savedAt?: string; version?: string; report?: StoredReport | null; migrated?: boolean; schemaVersion?: number };
@@ -67,15 +67,44 @@ export function applyExportCorrections(inputs: Inputs): Inputs {
     out = { ...out, game_speed: out.export_blue_cow_buff ? out.game_speed_export / 2 : out.game_speed_export };
   }
   if (out.lootbug_spawn_export > 0) {
-    out = { ...out, lootbug_spawn_rate: out.export_lantern_buff ? out.lootbug_spawn_export / 3 : out.lootbug_spawn_export };
+    let spawn = out.export_lantern_buff ? out.lootbug_spawn_export / 3 : out.lootbug_spawn_export;
+    if (out.export_bear_fueled) spawn /= bombBearSpawnMult(out.bear_grade_export);
+    out = { ...out, lootbug_spawn_rate: spawn };
   }
   return out;
 }
 
+// Schema 2 stored the exported lootbug spawn rate, which already included a fueled Bomb Bear.
+export function migrateBearSpawnBase(inputs: Inputs, schemaVersion: number): { inputs: Inputs; migrated: boolean } {
+  if (schemaVersion >= 3) return { inputs, migrated: false };
+  if (!inputs.bomb_bear_fueled || !(inputs.lootbug_spawn_rate > 0)) {
+    return {
+      inputs: { ...inputs, export_bear_fueled: false, bear_grade_export: inputs.bear_grade },
+      migrated: false,
+    };
+  }
+  const mult = bombBearSpawnMult(inputs.bear_grade);
+  return {
+    inputs: {
+      ...inputs,
+      lootbug_spawn_rate: inputs.lootbug_spawn_rate / mult,
+      export_bear_fueled: true,
+      bear_grade_export: inputs.bear_grade,
+    },
+    migrated: true,
+  };
+}
+
 // Older imports stored bomb_recharge_speed while the 10x buff was active.
 // Those saves have a very high speed and gem recharge under 4 seconds.
+export function migrateStoredInputs(inputs: Inputs, schemaVersion: number): { inputs: Inputs; migrated: boolean } {
+  const recharge = migrateBombRecharge(inputs, schemaVersion);
+  const bear = migrateBearSpawnBase(recharge.inputs, schemaVersion);
+  return { inputs: bear.inputs, migrated: recharge.migrated || bear.migrated };
+}
+
 export function migrateBombRecharge(inputs: Inputs, schemaVersion: number): { inputs: Inputs; migrated: boolean } {
-  if (schemaVersion >= STORE_SCHEMA) return { inputs, migrated: false };
+  if (schemaVersion >= 2) return { inputs, migrated: false };
   const speed = inputs.bomb_recharge_speed;
   const gem = inputs.gem_recharge_s;
   if (speed >= 80 && gem > 0 && gem < 4) {
@@ -106,7 +135,7 @@ export function loadStored(): Stored | null {
         : null;
       const schemaVersion = typeof v.schemaVersion === "number" ? v.schemaVersion : 1;
       const merged = mergeInputs(SITE_DEFAULTS, v.inputs);
-      const migrated = migrateBombRecharge(merged, schemaVersion);
+      const migrated = migrateStoredInputs(merged, schemaVersion);
       return { inputs: migrated.inputs, savedAt: v.savedAt, version: v.version, report, migrated: migrated.migrated, schemaVersion: STORE_SCHEMA };
     }
   } catch { /* storage unavailable */ }

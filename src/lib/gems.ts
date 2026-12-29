@@ -297,6 +297,7 @@ export type Inputs = {
   founder_on: boolean; vip_level: number; worlds_unlocked: number;
   free_bomb_pct: number; cherry3x_pct: number; bomb_recharge_speed: number;
   bomb_recharge_export_speed: number; game_speed_export: number; lootbug_spawn_export: number;
+  export_bear_fueled: boolean; bear_grade_export: number;
   export_uptime_10x: number; export_uptime_ice_cream: number; export_uptime_chaos: number;
   export_uptime_blue_cow: number; export_uptime_lantern: number; export_uptime_charge_magnet: number;
   export_10x_detected: boolean; export_ice_cream_detected: boolean;
@@ -334,6 +335,7 @@ export const SITE_DEFAULTS: Inputs = {
   founder_on: false, vip_level: 3, worlds_unlocked: 2,
   free_bomb_pct: 16, cherry3x_pct: 0, bomb_recharge_speed: 0,
   bomb_recharge_export_speed: 0, game_speed_export: 0, lootbug_spawn_export: 0,
+  export_bear_fueled: false, bear_grade_export: 0,
   export_uptime_10x: 0, export_uptime_ice_cream: 0, export_uptime_chaos: 0,
   export_uptime_blue_cow: 0, export_uptime_lantern: 0, export_uptime_charge_magnet: 0,
   export_10x_detected: false, export_ice_cream_detected: false,
@@ -381,6 +383,15 @@ export const DRONE_FUELS: DroneFuel[] = [
   { key: "veinseeker", label: "Veinseeker", base: 180, per: 9, grade: "veinseeker_grade", on: "veinseeker_fueled" },
   { key: "angler", label: "Angler", base: 180, per: 9, grade: "angler_grade", on: "angler_fueled" },
 ];
+
+export function bombBearSpawnMult(grade: number): number {
+  return 1 + (30 + 3 * Math.max(0, grade)) / 100;
+}
+
+export function effectiveLootbugSpawnRate(s: Inputs): number {
+  const base = Math.max(0.0001, s.lootbug_spawn_rate);
+  return s.bomb_bear_fueled ? base * bombBearSpawnMult(s.bear_grade) : base;
+}
 
 function buildParams(s: Inputs): P {
   const founder = s.founder_on;
@@ -505,8 +516,8 @@ export function compute(s: Inputs): Result {
   }
 
   // Lootbug
-  const bearMult = 1; // the in-game/exported spawn rate already includes the fueled Bomb Bear
-  const spawnMult = Math.max(0.0001, s.lootbug_spawn_rate) * bearMult;
+  const bearMult = s.bomb_bear_fueled ? bombBearSpawnMult(s.bear_grade) : 1;
+  const spawnMult = effectiveLootbugSpawnRate(s);
   const spawnMinReal = 20 / spawnMult / gsTime;
   const spawnsPerHour = s.lootbug_on ? 60 / spawnMinReal : 0;
   const lootbugsComputed = spawnsPerHour * (1 + 2 * clamp01(s.lootbug_triple_pct / 100));

@@ -4,7 +4,7 @@ import { compute, SITE_DEFAULTS } from "./gems";
 import keeganSaveNew from "./keegan_save_new.json";
 import ownerSave from "./owner_save.json";
 import { importSave, parseSaveText } from "./save";
-import { applyExportRechargeBuffs, mergeInputs, migrateBearSpawnBase, migrateBombRecharge, migrateStoredInputs, STORE_SCHEMA } from "./storage";
+import { applyExportRechargeBuffs, mergeInputs, migrateBearSpawnBase, migrateBombRecharge, migrateRowToggles, migrateStoredInputs, STORE_SCHEMA } from "./storage";
 import { bombBearSpawnMult } from "./gems";
 import { encodeSettings, restoreSettings } from "./save";
 
@@ -463,5 +463,69 @@ describe("public defaults and persistence merge", () => {
     expect(restored.inputs.gem_recharge_s).toBeCloseTo(16.89, 2);
     const current = restoreSettings(JSON.parse(encodeSettings(SITE_DEFAULTS)), SITE_DEFAULTS);
     expect(current.inputs.gem_recharge_s).toBe(SITE_DEFAULTS.gem_recharge_s);
+  });
+});
+
+describe("supply drop and Charge Magnet toggles", () => {
+  function hisSettings() {
+    const report = importSave(JSON.stringify(ownerSave), SITE_DEFAULTS);
+    return {
+      ...report.inputs,
+      founder_on: true,
+      gem_card: 3, cherry_card: 3, battery_card: 3, d20_card: 3,
+      lootbug_buy_10x: true,
+      lootbug_buy_relic: true,
+      lootbug_buy_arch: true,
+      lootbug_buy_fishing: true,
+    };
+  }
+
+  it("defaults both row toggles on and keeps them in the settings code", () => {
+    expect(SITE_DEFAULTS.founder_supply_drop_on).toBe(true);
+    expect(SITE_DEFAULTS.charge_magnets_on).toBe(true);
+    const encoded = JSON.parse(encodeSettings({ ...SITE_DEFAULTS, founder_supply_drop_on: false, charge_magnets_on: false }));
+    expect(encoded.schemaVersion).toBe(4);
+    expect(encoded.inputs.founder_supply_drop_on).toBe(false);
+    expect(encoded.inputs.charge_magnets_on).toBe(false);
+    const restored = restoreSettings(encoded, SITE_DEFAULTS);
+    expect(restored.inputs.founder_supply_drop_on).toBe(false);
+    expect(restored.inputs.charge_magnets_on).toBe(false);
+  });
+
+  it("migrates older saves so the new row toggles default on", () => {
+    const merged = mergeInputs(SITE_DEFAULTS, { founder_on: true });
+    const migrated = migrateRowToggles(merged, 3, { founder_on: true });
+    expect(migrated.inputs.founder_supply_drop_on).toBe(true);
+    expect(migrated.inputs.charge_magnets_on).toBe(true);
+    const keptOff = migrateRowToggles({ ...merged, founder_supply_drop_on: false, charge_magnets_on: false }, 4, {
+      founder_supply_drop_on: false,
+      charge_magnets_on: false,
+    });
+    expect(keptOff.inputs.founder_supply_drop_on).toBe(false);
+    expect(keptOff.inputs.charge_magnets_on).toBe(false);
+  });
+
+  it("turning supply drop off removes only that row and keeps other Founder rows", () => {
+    const base = hisSettings();
+    const on = compute(base);
+    const off = compute({ ...base, founder_supply_drop_on: false });
+    const supply = source(on, "founder")!.perHour;
+    expect(supply).toBeGreaterThan(0.005);
+    expect(source(off, "founder")!.perHour).toBe(0);
+    expect(source(off, "lobster")!.perHour).toBeCloseTo(source(on, "lobster")!.perHour, 6);
+    expect(source(off, "bombs")!.perHour).toBeCloseTo(source(on, "bombs")!.perHour, 6);
+    expect(off.total).toBeCloseTo(on.total - supply, 6);
+  });
+
+  it("turning Charge Magnets off removes only the Charge Magnets row", () => {
+    const base = hisSettings();
+    const on = compute(base);
+    const off = compute({ ...base, charge_magnets_on: false });
+    const magnets = source(on, "magnet")!.perHour;
+    expect(magnets).toBeGreaterThan(0.005);
+    expect(source(off, "magnet")!.perHour).toBe(0);
+    expect(source(off, "lootbug")!.perHour).toBeCloseTo(source(on, "lootbug")!.perHour, 6);
+    expect(source(off, "bombs")!.perHour).toBeCloseTo(source(on, "bombs")!.perHour, 6);
+    expect(off.total).toBeCloseTo(on.total - magnets, 6);
   });
 });

@@ -308,10 +308,12 @@ export default function App() {
       <Section heading="Your settings" caption="These are not in the export, or they are play choices. Set them yourself.">
         <ToggleRow>
           <Toggle label="Founder" value={inputs.founder_on} onChange={setBool("founder_on")} />
+          <Toggle label="Founder supply drop" value={inputs.founder_supply_drop_on} onChange={setBool("founder_supply_drop_on")} hint="Turn off if you cannot collect supply drops while offline. Other Founder rows stay on." />
           <Toggle label="W3 floor debuff" value={inputs.w3_debuff} onChange={setBool("w3_debuff")} hint="−30% game speed on some World 3 floors." />
           <Toggle label="Skill shards" value={inputs.skill_shards_on} onChange={setBool("skill_shards_on")} hint="Counts skill shards at 12.5 gems each." />
           <Toggle label="Include lootbugs" value={inputs.lootbug_on} onChange={setBool("lootbug_on")} />
           <Toggle label="Chaos 100% uptime" value={inputs.chaos_100} onChange={setBool("chaos_100")} hint="Turn on if your recharge times already include Chaos Totem." />
+          <Toggle label="Charge Magnets" value={inputs.charge_magnets_on} onChange={setBool("charge_magnets_on")} hint="Turn off to leave Charge Magnet gems from item chests out of the total." />
           <Toggle label="Count Founder Bomb" value={inputs.founder_bomb} onChange={setBool("founder_bomb")} />
         </ToggleRow>
         <FieldGrid>

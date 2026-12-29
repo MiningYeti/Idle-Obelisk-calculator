@@ -1,7 +1,7 @@
 import { bombBearSpawnMult, SITE_DEFAULTS, type Inputs } from "./gems";
 
 export const STORE_KEY = "iom-gems-calculator:v1";
-export const STORE_SCHEMA = 3;
+export const STORE_SCHEMA = 4;
 
 export type StoredReport = { found: string[]; missing: string[]; notes: string[]; version?: string };
 export type Stored = { inputs: Inputs; savedAt?: string; version?: string; report?: StoredReport | null; migrated?: boolean; schemaVersion?: number };
@@ -97,10 +97,23 @@ export function migrateBearSpawnBase(inputs: Inputs, schemaVersion: number): { i
 
 // Older imports stored bomb_recharge_speed while the 10x buff was active.
 // Those saves have a very high speed and gem recharge under 4 seconds.
-export function migrateStoredInputs(inputs: Inputs, schemaVersion: number): { inputs: Inputs; migrated: boolean } {
+export function migrateRowToggles(inputs: Inputs, schemaVersion: number, raw?: unknown): { inputs: Inputs; migrated: boolean } {
+  if (schemaVersion >= 4) return { inputs, migrated: false };
+  const values = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+  const founderSupply = typeof values.founder_supply_drop_on === "boolean" ? values.founder_supply_drop_on : true;
+  const magnets = typeof values.charge_magnets_on === "boolean" ? values.charge_magnets_on : true;
+  const migrated = inputs.founder_supply_drop_on !== founderSupply || inputs.charge_magnets_on !== magnets;
+  return {
+    inputs: { ...inputs, founder_supply_drop_on: founderSupply, charge_magnets_on: magnets },
+    migrated,
+  };
+}
+
+export function migrateStoredInputs(inputs: Inputs, schemaVersion: number, raw?: unknown): { inputs: Inputs; migrated: boolean } {
   const recharge = migrateBombRecharge(inputs, schemaVersion);
   const bear = migrateBearSpawnBase(recharge.inputs, schemaVersion);
-  return { inputs: bear.inputs, migrated: recharge.migrated || bear.migrated };
+  const rows = migrateRowToggles(bear.inputs, schemaVersion, raw);
+  return { inputs: rows.inputs, migrated: recharge.migrated || bear.migrated || rows.migrated };
 }
 
 export function migrateBombRecharge(inputs: Inputs, schemaVersion: number): { inputs: Inputs; migrated: boolean } {
@@ -135,7 +148,7 @@ export function loadStored(): Stored | null {
         : null;
       const schemaVersion = typeof v.schemaVersion === "number" ? v.schemaVersion : 1;
       const merged = mergeInputs(SITE_DEFAULTS, v.inputs);
-      const migrated = migrateStoredInputs(merged, schemaVersion);
+      const migrated = migrateStoredInputs(merged, schemaVersion, v.inputs);
       return { inputs: migrated.inputs, savedAt: v.savedAt, version: v.version, report, migrated: migrated.migrated, schemaVersion: STORE_SCHEMA };
     }
   } catch { /* storage unavailable */ }

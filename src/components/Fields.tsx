@@ -43,6 +43,10 @@ export function NumberField({
   );
 }
 
+export function BoostDot({ color, label }: { color: string; label: string }) {
+  return <span className="boost-dot" style={{ background: color }} title={label} aria-hidden="true" />;
+}
+
 export function Toggle({
   label,
   value,
@@ -50,6 +54,8 @@ export function Toggle({
   hint,
   disabled,
   nested,
+  boostColor,
+  boostLabel,
 }: {
   label: string;
   value: boolean;
@@ -57,11 +63,17 @@ export function Toggle({
   hint?: string;
   disabled?: boolean;
   nested?: boolean;
+  boostColor?: string;
+  boostLabel?: string;
 }) {
   return (
-    <label className={"toggle" + (nested ? " nested" : "") + (disabled ? " disabled" : "")}>
+    <label
+      className={"toggle" + (nested ? " nested" : "") + (disabled ? " disabled" : "") + (boostColor ? " boosted" : "")}
+      style={boostColor ? { borderLeftColor: boostColor } : undefined}
+    >
       <input type="checkbox" checked={value} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       <span>
+        {boostColor ? <BoostDot color={boostColor} label={boostLabel ?? label} /> : null}
         {label}
         {hint ? <Help text={hint} /> : null}
       </span>

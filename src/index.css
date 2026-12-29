@@ -99,6 +99,40 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .src-row { display: grid; grid-template-columns: minmax(120px, 1.2fr) auto; gap: 4px 10px; }
 .src-name { font-size: 0.9rem; }
 .src-nums { display: flex; gap: 10px; justify-content: flex-end; font-variant-numeric: tabular-nums; font-size: 0.88rem; }
+.src-chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
+.boost-chip {
+  border: 1px solid;
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  background: rgba(255, 255, 255, 0.03);
+  font-variant-numeric: tabular-nums;
+}
+.boost-legend { display: flex; flex-wrap: wrap; gap: 6px 10px; margin: 2px 0 4px; }
+.boost-legend-item { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 0.75rem; }
+.boost-note { margin: 0 0 10px; }
+.boost-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.boost-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.boost-stack { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 4px; }
+.boosted { border-left: 3px solid transparent; padding-left: 6px; }
+.toggle.boosted { align-items: center; border-left: 0; padding-left: 0; }
+.toggle .boost-dot { margin-right: 6px; }
+.buy-toggle .toggle.boosted { border-left: 3px solid; padding-left: 6px; }
 .src-bar { grid-column: 1 / -1; height: 6px; background: var(--bar-track); border-radius: 999px; overflow: hidden; }
 .bar-fill { height: 100%; background: linear-gradient(90deg, #3aa89b, var(--accent)); }
 .bar-fill.neg { background: linear-gradient(90deg, #a85a5a, var(--neg)); }
@@ -119,6 +153,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   min-height: 36px;
   padding: 2px 4px;
 }
+.drone-row.boosted { padding-left: 6px; }
 .drone-name { display: flex; align-items: center; gap: 4px; font-weight: 600; font-size: 0.86rem; }
 .grade { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 0.75rem; }
 .grade input {
@@ -380,6 +415,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .card-picks { max-width: none; }
   .settings-group.tight { max-width: none; }
   .card-picks { grid-template-columns: 1fr 1fr; }
+  .src-chips { gap: 4px; }
   .debug-panel .toggle-row { grid-template-columns: 1fr; }
   .accordion > summary { grid-template-columns: 1fr auto; }
   .acc-summary { grid-column: 1 / -1; white-space: normal; }

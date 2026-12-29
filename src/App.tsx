@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent } from "react";
-import { Accordion, CompactNumber, FieldGrid, Help, NumberField, Section, Segmented, Select, Toggle, ToggleRow } from "./components/Fields";
+import { Accordion, BoostDot, CompactNumber, FieldGrid, Help, NumberField, Section, Segmented, Select, Toggle, ToggleRow } from "./components/Fields";
+import { BOOST_BY_ID, BOOSTS, boostActive, boostChipsByRow, droneBoostId, type BoostChip } from "./lib/boosts";
 import { KEEGAN_DEFAULTS, KEEGAN_SAVE } from "./lib/exampleSave";
 import { fmt } from "./lib/format";
 import { bombBearSpawnMult, compute, effectiveLootbugSpawnRate, SITE_DEFAULTS, type Inputs } from "./lib/gems";
@@ -84,6 +85,7 @@ export default function App() {
   }, [inputs, report]);
 
   const result = useMemo(() => compute(inputs), [inputs]);
+  const boostChips = useMemo(() => boostChipsByRow(inputs), [inputs]);
   const setNum = (k: NumKey) => (v: number) => setInputs((s) => ({ ...s, [k]: v }));
   const setBool = (k: BoolKey) => (v: boolean) => setInputs((s) => ({ ...s, [k]: v }));
   const setExportBuff = (k: "export_10x_buff" | "export_ice_cream_buff" | "export_chaos_temp_buff" | "export_blue_cow_buff" | "export_lantern_buff") => (v: boolean) => {
@@ -246,6 +248,15 @@ export default function App() {
             <div className="headline-label">gems / day</div>
           </div>
         </div>
+        <div className="boost-legend" aria-label="Boost source colors">
+          {BOOSTS.filter((boost) => ["elixir", "bear", "lootbug10x", "lootbugChests", "chaos", "cards", "founder", "frogger"].includes(boost.id) || boostActive(inputs, boost.id)).map((boost) => (
+            <span className="boost-legend-item" key={boost.id}>
+              <BoostDot color={boost.color} label={boost.label} />
+              {boost.label}
+            </span>
+          ))}
+        </div>
+        <p className="caption boost-note">Colored chips are marginal gems/hour on that row: the row with the source on, minus off. Sources overlap, so chips do not add up to the row.</p>
         <div className="breakdown">
           {gains.map((s) => (
             <div className="src-row" key={s.key}>
@@ -254,6 +265,7 @@ export default function App() {
                 <span>{fmt(s.perHour, 1)}/h</span>
                 <span>{fmt(s.perHour * 24, 0)}/d</span>
               </div>
+              <BoostChips chips={boostChips[s.key]} />
               <div className="src-bar"><div className="bar-fill" style={{ width: `${(Math.abs(s.perHour) / maxAbs) * 100}%` }} /></div>
             </div>
           ))}
@@ -265,6 +277,7 @@ export default function App() {
                 <span>{fmt(s.perHour, 1)}/h</span>
                 <span>{fmt(s.perHour * 24, 0)}/d</span>
               </div>
+              <BoostChips chips={boostChips[s.key]} />
               <div className="src-bar"><div className="bar-fill neg" style={{ width: `${(Math.abs(s.perHour) / maxAbs) * 100}%` }} /></div>
             </div>
           ))}
@@ -280,8 +293,13 @@ export default function App() {
       >
         <div className="drone-list compact">
           {droneRows.map((d) => (
-            <div className="drone-row compact" key={d.key}>
+            <div
+              className={"drone-row compact" + (droneBoostId(d.key) ? " boosted" : "")}
+              key={d.key}
+              style={droneBoostId(d.key) ? { borderLeftColor: BOOST_BY_ID[droneBoostId(d.key)!].color } : undefined}
+            >
               <div className="drone-name">
+                {droneBoostId(d.key) ? <BoostDot color={BOOST_BY_ID[droneBoostId(d.key)!].color} label={d.label} /> : null}
                 {d.label}
                 <Help text={d.help} />
               </div>
@@ -313,7 +331,7 @@ export default function App() {
 
       <Section heading="Your settings" caption="These are not in the export, or they are play choices. Set them yourself.">
         <div className="toggle-stack">
-          <Toggle label="Founder supply drop" value={inputs.founder_supply_drop_on} onChange={setBool("founder_supply_drop_on")} hint="Turn off if you cannot collect supply drops while offline. This also removes the Buttery Lobster jackpot." />
+          <Toggle label="Founder supply drop" value={inputs.founder_supply_drop_on} onChange={setBool("founder_supply_drop_on")} hint="Turn off if you cannot collect supply drops while offline. This also removes the Buttery Lobster jackpot." boostColor={BOOST_BY_ID.founder.color} boostLabel="Founder supply drop" />
           <Toggle
             label="Buttery Lobster jackpot (from supply drops)"
             value={inputs.lobster_jackpot_on}
@@ -329,7 +347,7 @@ export default function App() {
         <ToggleRow>
           <Toggle label="W3 floor debuff" value={inputs.w3_debuff} onChange={setBool("w3_debuff")} hint="−30% game speed on some World 3 floors." />
           <Toggle label="Skill shards" value={inputs.skill_shards_on} onChange={setBool("skill_shards_on")} hint="Counts skill shards at 12.5 gems each." />
-          <Toggle label="Include lootbugs" value={inputs.lootbug_on} onChange={setBool("lootbug_on")} />
+          <Toggle label="Include lootbugs" value={inputs.lootbug_on} onChange={setBool("lootbug_on")} boostColor={BOOST_BY_ID.lootbugChests.color} boostLabel="Lootbug chests" />
           <Toggle label="Charge Magnets" value={inputs.charge_magnets_on} onChange={setBool("charge_magnets_on")} hint="Turn off to leave Charge Magnet gems from item chests out of the total." />
           <Toggle label="Count Founder Bomb" value={inputs.founder_bomb} onChange={setBool("founder_bomb")} />
         </ToggleRow>
@@ -345,6 +363,16 @@ export default function App() {
             </label>
             <CompactNumber label="Gem chance %" value={inputs.gem_bomb_pct} onChange={setNum("gem_bomb_pct")} hint="Not in the export. Base 3%." />
             <CompactNumber label="D20 refill %" value={inputs.d20_refill_pct} onChange={setNum("d20_refill_pct")} hint="Not in the export. Base 5%." />
+            <div className="boost-stack">
+              <div className="boost-inline">
+                <BoostDot color={BOOST_BY_ID.chaos.color} label="Chaos Totem" />
+                <span>Chaos Totem</span>
+              </div>
+              <div className="boost-inline">
+                <BoostDot color={BOOST_BY_ID.cards.color} label="Recharge cards" />
+                <span>Recharge cards</span>
+              </div>
+            </div>
             <div className="card-picks">
               {([["gem_card", "Gem"], ["cherry_card", "Cherry"], ["battery_card", "Battery"], ["d20_card", "D20"]] as Array<[NumKey, string]>).map(([k, label]) => (
                 <label key={k} className="card-pick">
@@ -381,6 +409,8 @@ export default function App() {
                   hint={buy.gemValued
                     ? "Shows buys, cost, return, and net per hour even while the buy is off."
                     : "Pays in non-gem resources. No gem return; only the gem cost is subtracted while this buy is on."}
+                  boostColor={buy.key === "lootbug_buy_10x" ? BOOST_BY_ID.lootbug10x.color : buy.key === "lootbug_buy_chests" ? BOOST_BY_ID.lootbugChests.color : undefined}
+                  boostLabel={buy.key === "lootbug_buy_10x" ? "Lootbug 10×" : buy.key === "lootbug_buy_chests" ? "Lootbug chests" : undefined}
                 />
                 {buy.gemValued ? null : <span className="buy-note">pays in non-gem resources</span>}
               </div>
@@ -453,7 +483,11 @@ export default function App() {
             Lootbug 10× adds +{fmt(result.info.lb10xEv, 1)} to Gem Bombs; lootbug chests add +{fmt(result.info.lbChestEv, 1)} to Charge Magnets.
           </p>
         </Accordion>
-        <Accordion title="Items & Chaos" summary={`${fmt(inputs.items_per_chest, 0)} items/chest · ${fmt(inputs.worlds_unlocked, 0)} worlds`} badge={groupBadge(inputs, baseline, imported, ITEM_KEYS)}>
+        <Accordion title="Items & Chaos" summary={`${fmt(inputs.items_per_chest, 0)} items/chest · ${fmt(inputs.worlds_unlocked, 0)} worlds · Chaos ${fmt(result.info.chaosUptime * 100, 0)}%`} badge={groupBadge(inputs, baseline, imported, ITEM_KEYS)}>
+          <div className="boost-inline">
+            <BoostDot color={BOOST_BY_ID.chaos.color} label="Chaos Totem" />
+            <span>Chaos Totem affects Gem Bombs. Uptime {fmt(result.info.chaosUptime * 100, 1)}%.</span>
+          </div>
           <FieldGrid>
             <NumberField label="Items per chest" value={inputs.items_per_chest} onChange={setNum("items_per_chest")} />
             <NumberField label="Worlds unlocked" value={inputs.worlds_unlocked} onChange={setNum("worlds_unlocked")} />
@@ -587,6 +621,19 @@ export default function App() {
           )}
         </section>
       ) : null}
+    </div>
+  );
+}
+
+function BoostChips({ chips }: { chips?: BoostChip[] }) {
+  if (!chips || chips.length === 0) return null;
+  return (
+    <div className="src-chips">
+      {chips.map((chip) => (
+        <span className="boost-chip" key={chip.id} style={{ borderColor: chip.color, color: chip.color }}>
+          {chip.label} {chip.perHour >= 0 ? "+" : "−"}{fmt(Math.abs(chip.perHour), 1)}/h
+        </span>
+      ))}
     </div>
   );
 }

@@ -59,6 +59,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .card h2, .results-panel h2 { margin: 0 0 8px; font-size: 1.05rem; }
 .caption, .status { color: var(--muted); font-size: 0.88rem; }
 .caption { margin: 8px 0 0; }
+.import-note, .import-detected { max-width: 100%; }
+.import-detected { color: var(--accent); }
 .status { margin: 8px 0 0; }
 
 .paste {

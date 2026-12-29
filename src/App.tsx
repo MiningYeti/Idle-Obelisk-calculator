@@ -4,7 +4,7 @@ import { BOOST_BY_ID, BOOSTS, boostActive, boostChipsByRow, droneBoostId, type B
 import { KEEGAN_DEFAULTS, KEEGAN_SAVE } from "./lib/exampleSave";
 import { fmt } from "./lib/format";
 import { bombBearSpawnMult, compute, effectiveLootbugSpawnRate, SITE_DEFAULTS, type Inputs } from "./lib/gems";
-import { encodeSettings, importSave, isSettingsCode, type ImportReport } from "./lib/save";
+import { detectedExportBuffSummary, encodeSettings, importSave, isSettingsCode, type ImportReport } from "./lib/save";
 import { applyExportCorrections, loadStored, saveStored } from "./lib/storage";
 
 type NumKey = { [K in keyof Inputs]: Inputs[K] extends number ? K : never }[keyof Inputs];
@@ -79,6 +79,7 @@ export default function App() {
   const settingsRef = useRef<HTMLTextAreaElement>(null);
   const [copyStatus, setCopyStatus] = useState<string>("");
   const settingsCode = useMemo(() => encodeSettings(inputs), [inputs]);
+  const exportBuffSummary = useMemo(() => detectedExportBuffSummary(inputs), [inputs]);
 
   useEffect(() => {
     saveStored(inputs, report?.version, report ? { found: report.found, missing: report.missing, notes: report.notes, version: report.version } : null);
@@ -228,6 +229,8 @@ export default function App() {
           <button type="button" className="btn quiet" onClick={resetDefaults}>Reset</button>
           <input ref={fileRef} type="file" accept=".json,.txt,application/json,text/plain" onChange={onFile} hidden />
         </div>
+        <p className="caption import-note">Temporary buffs active when you exported (10x Bomb Recharge, Ice Cream, short Chaos Totem, Blue Cow, Lootbug Lantern) are detected automatically and removed from your stats.</p>
+        {exportBuffSummary ? <p className="status import-detected">{exportBuffSummary}</p> : null}
         <p className="status">{status}</p>
         {report && report.missing.length > 0 ? (
           <div className="callout warning">

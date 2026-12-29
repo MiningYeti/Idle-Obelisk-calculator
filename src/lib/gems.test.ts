@@ -6,7 +6,7 @@ import ownerSave from "./owner_save.json";
 import { importSave, parseSaveText } from "./save";
 import { applyExportRechargeBuffs, mergeInputs, migrateBearSpawnBase, migrateBombRecharge, migrateRowToggles, migrateStoredInputs, STORE_SCHEMA } from "./storage";
 import { bombBearSpawnMult } from "./gems";
-import { encodeSettings, restoreSettings } from "./save";
+import { detectedExportBuffSummary, encodeSettings, restoreSettings } from "./save";
 
 function source(result: ReturnType<typeof compute>, key: string) {
   return result.sources.find((s) => s.key === key);
@@ -678,5 +678,17 @@ describe("lootbug buy marginal values", () => {
   it("ignores a stored cherry buy flag", () => {
     const merged = mergeInputs(SITE_DEFAULTS, { lootbug_buy_cherry: true });
     expect(merged.lootbug_buy_cherry).toBe(false);
+  });
+
+  it("summarizes temporary export buffs that were detected and removed", () => {
+    expect(detectedExportBuffSummary(KEEGAN_DEFAULTS)).toBe("Detected at export: Ice Cream (4:02:44 left), removed.");
+    const plain = structuredClone(ownerSave);
+    plain.stats.bomb_recharge_speed = 18.645454334707207;
+    plain.stats.lootbug_and_elixir_uptime_array[2] = -0.15;
+    plain.stats.item_uptime_array[19] = -0.15;
+    plain.stats.item_uptime_array[9] = 0;
+    plain.stats.item_uptime_array[13] = 0;
+    plain.stats.item_uptime_array[21] = 0;
+    expect(detectedExportBuffSummary(importSave(JSON.stringify(plain), SITE_DEFAULTS).inputs)).toBe("");
   });
 });

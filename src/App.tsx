@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent } from "react";
-import { Accordion, FieldGrid, NumberField, Section, Segmented, Select, Toggle, ToggleRow } from "./components/Fields";
+import { Accordion, FieldGrid, Help, NumberField, Section, Segmented, Select, Toggle, ToggleRow } from "./components/Fields";
 import { KEEGAN_DEFAULTS, KEEGAN_IMPORT, KEEGAN_SAVE } from "./lib/exampleSave";
 import { fmt } from "./lib/format";
 import { bombBearSpawnMult, compute, effectiveLootbugSpawnRate, SITE_DEFAULTS, type Inputs } from "./lib/gems";
@@ -277,7 +277,7 @@ export default function App() {
             <div className="drone-row compact" key={d.key}>
               <div className="drone-name">
                 {d.label}
-                <span className="help" title={d.help}>?</span>
+                <Help text={d.help} />
               </div>
               <Segmented
                 label={d.label}

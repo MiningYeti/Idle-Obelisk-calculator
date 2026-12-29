@@ -127,9 +127,68 @@ export function Segmented({
 }
 
 export function Help({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLSpanElement>(null);
+  const popRef = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: PointerEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const fitPopover = () => {
+    const pop = popRef.current;
+    if (!pop) return;
+    pop.style.left = "0px";
+    const rect = pop.getBoundingClientRect();
+    const pad = 8;
+    const width = document.documentElement.clientWidth;
+    let shift = 0;
+    if (rect.width === 0) return;
+    if (rect.right > width - pad) shift = width - pad - rect.right;
+    if (rect.left + shift < pad) shift = pad - rect.left;
+    pop.style.left = `${shift}px`;
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const frame = requestAnimationFrame(fitPopover);
+    return () => cancelAnimationFrame(frame);
+  }, [open, text]);
+
   return (
-    <span className="help" title={text} aria-label={text}>
-      ?
+    <span className="help-wrap" ref={wrapRef} onMouseEnter={fitPopover} onFocus={fitPopover}>
+      <button
+        type="button"
+        className="help"
+        aria-expanded={open}
+        aria-label={text}
+        onPointerDown={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+        }}
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen((value) => !value);
+        }}
+      >
+        ?
+      </button>
+      <span className={"help-pop" + (open ? " open" : "")} role="tooltip" ref={popRef}>
+        {text}
+      </span>
     </span>
   );
 }

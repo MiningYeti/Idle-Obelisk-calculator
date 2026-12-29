@@ -430,7 +430,7 @@ export default function App() {
           <FieldGrid>
             <NumberField label="Free bomb (%)" value={inputs.free_bomb_pct} onChange={setNum("free_bomb_pct")} />
             <NumberField label="Cherry 3× (%)" value={inputs.cherry3x_pct} onChange={setNum("cherry3x_pct")} />
-            <NumberField label="D20 charges" value={inputs.d20_charges} onChange={setNum("d20_charges")} />
+            <NumberField label="D20 charges distributed" value={inputs.d20_charges} onChange={setNum("d20_charges")} hint="Imported as 20 + workshop D20 upgrade. Edit to override." />
           </FieldGrid>
           <ToggleRow>
             <Toggle label="Golden Gem Bomb" value={inputs.golden_gem_bomb} onChange={setBool("golden_gem_bomb")} hint="Gem chance ×1.25." />

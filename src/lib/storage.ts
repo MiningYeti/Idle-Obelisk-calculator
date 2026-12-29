@@ -21,8 +21,10 @@ export function mergeInputs(base: Inputs, patch: unknown): Inputs {
     if (typeof v !== expected) continue;
     if (typeof v === "number" && !isFiniteNumber(v)) continue;
     if (key === "bomb_cycle" && v !== "early" && v !== "late") continue;
+    if (key === "lootbug_buy_cherry") continue;
     (out as unknown as Record<string, unknown>)[key] = v;
   }
+  out.lootbug_buy_cherry = false;
   out.bear_on_fueled_cost = out.bomb_bear_fueled;
   if (out.frogger_fueled) out.frogger_on = true;
   return out;
@@ -110,11 +112,8 @@ export function migrateRowToggles(inputs: Inputs, schemaVersion: number, raw?: u
   };
 }
 
-export function migrateCherryBuy(inputs: Inputs, schemaVersion: number, raw?: unknown): { inputs: Inputs; migrated: boolean } {
-  if (schemaVersion >= 5) return { inputs, migrated: false };
-  const values = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
-  const cherry = typeof values.lootbug_buy_cherry === "boolean" ? values.lootbug_buy_cherry : false;
-  return { inputs: { ...inputs, lootbug_buy_cherry: cherry }, migrated: inputs.lootbug_buy_cherry !== cherry };
+export function migrateCherryBuy(inputs: Inputs, _schemaVersion: number, _raw?: unknown): { inputs: Inputs; migrated: boolean } {
+  return { inputs: { ...inputs, lootbug_buy_cherry: false }, migrated: inputs.lootbug_buy_cherry !== false };
 }
 
 export function migrateChaosDefault(inputs: Inputs, schemaVersion: number, raw?: unknown): { inputs: Inputs; migrated: boolean } {

@@ -682,6 +682,11 @@ describe("lootbug buy marginal values", () => {
 
   it("summarizes temporary export buffs that were detected and removed", () => {
     expect(detectedExportBuffSummary(KEEGAN_DEFAULTS)).toBe("Detected at export: Ice Cream (4:02:44 left), removed.");
+    const tenX = structuredClone(ownerSave);
+    tenX.stats.lootbug_and_elixir_uptime_array[2] = 188;
+    expect(detectedExportBuffSummary(importSave(JSON.stringify(tenX), SITE_DEFAULTS).inputs)).toBe(
+      "Detected at export: 10x Bomb Recharge (3:08 left), Ice Cream (4:02:44 left), removed.",
+    );
     const plain = structuredClone(ownerSave);
     plain.stats.bomb_recharge_speed = 18.645454334707207;
     plain.stats.lootbug_and_elixir_uptime_array[2] = -0.15;

@@ -30,7 +30,7 @@ export type BoostDef = {
 export const BOOSTS: BoostDef[] = [
   { id: "elixir", label: "Elixir", color: "#c4a0ff", ink: "#1b1028" },
   { id: "bear", label: "Bomb Bear", color: "#f0a35e", ink: "#2a1608" },
-  { id: "lootbug10x", label: "Lootbug 10×", color: "#5ec8e8", ink: "#06202a" },
+  { id: "lootbug10x", label: "Lootbug 10×", color: "#e879f9", ink: "#2a1030" },
   { id: "lootbugChests", label: "Lootbug chests", color: "#7dcea0", ink: "#0c2418" },
   { id: "chaos", label: "Chaos Totem", color: "#f0c36a", ink: "#2a2108" },
   { id: "cards", label: "Recharge cards", color: "#7aa7ff", ink: "#0c1830" },
@@ -47,15 +47,37 @@ export const BOOSTS: BoostDef[] = [
 
 export const BOOST_BY_ID: Record<BoostId, BoostDef> = Object.fromEntries(BOOSTS.map((b) => [b.id, b])) as Record<BoostId, BoostDef>;
 
-export const BASE_CHIP = { id: "base" as const, label: "Base", color: "#9aabbc" };
-export const OTHER_CHIP = { id: "other" as const, label: "Other", color: "#9aabbc" };
+export const BASE_CHIP = { id: "base" as const, label: "Base", color: "#7dd3c7" };
+export const OTHER_CHIP = { id: "other" as const, label: "Other buys", color: "#9aabbc" };
+export const CHIP_HINTS: Record<ChipId, string> = {
+  base: "This row with none of the listed boosts.",
+  other: "The net of the other lootbug buys (relic, archaeology, fishing, chests) at your base lootbug rate.",
+  elixir: "Elixir fuel boosts gem bomb gains.",
+  bear: "Bomb Bear boosts bombs and adds extra lootbugs.",
+  lootbug10x: "The 10× bomb recharge bought from lootbugs: extra bombs here, and its gem cost in Lootbugs.",
+  lootbugChests: "Item chests from lootbugs that become Charge Magnets.",
+  chaos: "Chaos Totem doubles bomb recharge while it runs.",
+  cards: "Your recharge cards on bombs: Polychrome 3×, Gilded 2×, Standard 1.5×.",
+  founder: "Founder supply drops add Charge Magnets and the lobster jackpot.",
+  frogger: "Frogger fires extra bombs, and fuel costs gems.",
+  starburst: "Starburst fuel costs gems.",
+  chain: "Chain Bomber fuel costs gems.",
+  void: "Void fuel costs gems.",
+  veinseeker: "Veinseeker fuel costs gems.",
+  angler: "Angler fuel costs gems.",
+  midas: "Midas fuel costs gems.",
+  prism: "Prism fuel costs gems.",
+};
 
 export type BoostChip = {
   id: ChipId;
   label: string;
   color: string;
   perHour: number;
+  hint?: string;
 };
+
+export const BOMBS_BASE_HINT = "Your gem bombs with your recharge cards, before the boosts listed beside it.";
 
 const FUEL_ONLY: Array<{ id: BoostId; on: keyof Inputs }> = [
   { id: "starburst", on: "starburst_fueled" },
@@ -77,7 +99,7 @@ const ROW_OWNER: Record<string, BoostId> = {
 };
 
 const ROW_SOURCES: Record<string, BoostId[]> = {
-  bombs: ["elixir", "bear", "lootbug10x", "chaos", "cards"],
+  bombs: ["elixir", "bear", "lootbug10x", "chaos"],
   magnet: ["bear", "lootbugChests", "founder"],
   lootbug: ["bear", "lootbug10x", "lootbugChests"],
   fuel: FUEL_SOURCES,
@@ -247,7 +269,7 @@ export function boostChipsByRow(s: Inputs): Record<string, BoostChip[]> {
     if (Math.abs(remainder) >= ROW_EPS) {
       rowChips.push(costRow
         ? { ...OTHER_CHIP, perHour: remainder }
-        : { ...BASE_CHIP, perHour: remainder });
+        : { ...BASE_CHIP, perHour: remainder, hint: rowKey === "bombs" ? BOMBS_BASE_HINT : undefined });
     }
     for (const id of shown) rowChips.push(sourceChip(id, split.shares[id]));
     // A single chip that only repeats the row adds no split.

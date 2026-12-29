@@ -24,7 +24,7 @@ export function parseSaveText(text: string): { data?: any; error?: string } {
 
 export function encodeSettings(inputs: Inputs): string {
   const normalized: Inputs = { ...inputs, bear_on_fueled_cost: inputs.bomb_bear_fueled };
-  return JSON.stringify({ iomGemsSettings: 1, schemaVersion: 3, inputs: normalized });
+  return JSON.stringify({ iomGemsSettings: 1, schemaVersion: 4, inputs: normalized });
 }
 
 export function restoreSettings(root: any, prev: Inputs): ImportReport {
@@ -47,7 +47,7 @@ export function restoreSettings(root: any, prev: Inputs): ImportReport {
   out.bear_on_fueled_cost = out.bomb_bear_fueled;
   if (out.frogger_fueled) out.frogger_on = true;
   const schemaVersion = typeof root.schemaVersion === "number" ? root.schemaVersion : 1;
-  const migrated = migrateStoredInputs(out, schemaVersion);
+  const migrated = migrateStoredInputs(out, schemaVersion, values);
   const notes = migrated.migrated
     ? ["That settings code came from an older calculator version, so bomb recharge or Bomb Bear spawn rate was recalculated."]
     : [];

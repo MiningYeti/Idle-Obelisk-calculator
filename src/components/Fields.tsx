@@ -131,11 +131,13 @@ export function CompactNumber({
   value,
   onChange,
   hint,
+  disabled,
 }: {
   label: string;
   value: number;
   onChange: (v: number) => void;
   hint?: string;
+  disabled?: boolean;
 }) {
   const [raw, setRaw] = useState<string>(String(Math.round(value * 10000) / 10000));
   const last = useRef<number>(value);
@@ -156,6 +158,7 @@ export function CompactNumber({
         type="text"
         inputMode="decimal"
         value={raw}
+        disabled={disabled}
         onChange={(e) => {
           const v = e.target.value;
           setRaw(v);

@@ -1,7 +1,7 @@
 import { bombBearSpawnMult, SITE_DEFAULTS, type Inputs } from "./gems";
 
 export const STORE_KEY = "iom-gems-calculator:v1";
-export const STORE_SCHEMA = 5;
+export const STORE_SCHEMA = 6;
 
 export type StoredReport = { found: string[]; missing: string[]; notes: string[]; version?: string };
 export type Stored = { inputs: Inputs; savedAt?: string; version?: string; report?: StoredReport | null; migrated?: boolean; schemaVersion?: number };
@@ -117,12 +117,33 @@ export function migrateCherryBuy(inputs: Inputs, schemaVersion: number, raw?: un
   return { inputs: { ...inputs, lootbug_buy_cherry: cherry }, migrated: inputs.lootbug_buy_cherry !== cherry };
 }
 
+export function migrateChaosDefault(inputs: Inputs, schemaVersion: number, raw?: unknown): { inputs: Inputs; migrated: boolean } {
+  if (schemaVersion >= 6) return { inputs, migrated: false };
+  const values = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+  if (typeof values.chaos_100 === "boolean") return { inputs, migrated: false };
+  return { inputs: { ...inputs, chaos_100: true }, migrated: inputs.chaos_100 !== true };
+}
+
+export function migrateFounderSupply(inputs: Inputs, schemaVersion: number, raw?: unknown): { inputs: Inputs; migrated: boolean } {
+  if (schemaVersion >= 6) return { inputs, migrated: false };
+  const values = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+  const founderOn = typeof values.founder_on === "boolean" ? values.founder_on : inputs.founder_on;
+  const supply = typeof values.founder_supply_drop_on === "boolean" ? values.founder_supply_drop_on : inputs.founder_supply_drop_on;
+  const combined = founderOn && supply;
+  return {
+    inputs: { ...inputs, founder_on: combined, founder_supply_drop_on: combined },
+    migrated: inputs.founder_on !== combined || inputs.founder_supply_drop_on !== combined,
+  };
+}
+
 export function migrateStoredInputs(inputs: Inputs, schemaVersion: number, raw?: unknown): { inputs: Inputs; migrated: boolean } {
   const recharge = migrateBombRecharge(inputs, schemaVersion);
   const bear = migrateBearSpawnBase(recharge.inputs, schemaVersion);
   const rows = migrateRowToggles(bear.inputs, schemaVersion, raw);
   const cherry = migrateCherryBuy(rows.inputs, schemaVersion, raw);
-  return { inputs: cherry.inputs, migrated: recharge.migrated || bear.migrated || rows.migrated || cherry.migrated };
+  const founder = migrateFounderSupply(cherry.inputs, schemaVersion, raw);
+  const chaos = migrateChaosDefault(founder.inputs, schemaVersion, raw);
+  return { inputs: chaos.inputs, migrated: recharge.migrated || bear.migrated || rows.migrated || cherry.migrated || founder.migrated || chaos.migrated };
 }
 
 export function migrateBombRecharge(inputs: Inputs, schemaVersion: number): { inputs: Inputs; migrated: boolean } {

@@ -332,7 +332,7 @@ export const SITE_DEFAULTS: Inputs = {
   stonks_on: true, stonks_pct: 1, stonks_mult: 1, super_stonks_pct: 0, super_stonks_mult: 2,
   ultra_stonks_pct: 0, ultra_stonks_mult: 25, stonks_all_mult: 1,
   soprano_level: 0, banked_freebies_cap: 0,
-  founder_on: false, founder_supply_drop_on: true, lobster_jackpot_on: true, charge_magnets_on: true, vip_level: 3, worlds_unlocked: 2,
+  founder_on: false, founder_supply_drop_on: false, lobster_jackpot_on: true, charge_magnets_on: true, vip_level: 3, worlds_unlocked: 2,
   free_bomb_pct: 16, cherry3x_pct: 0, bomb_recharge_speed: 0,
   bomb_recharge_export_speed: 0, game_speed_export: 0, lootbug_spawn_export: 0,
   export_bear_fueled: false, bear_grade_export: 0,
@@ -346,7 +346,7 @@ export const SITE_DEFAULTS: Inputs = {
   gem_recharge_s: 46, cherry_recharge_s: 48, battery_recharge_s: 31, d20_recharge_s: 36,
   gem_card: 0, cherry_card: 0, battery_card: 0, d20_card: 0,
   gem_bomb_pct: 3, golden_gem_bomb: false, d20_charges: 42, d20_refill_pct: 5,
-  bomb_cycle: "early", founder_bomb: true, veinmorph_bomb: true, megabomb: false, chaos_100: false,
+  bomb_cycle: "early", founder_bomb: true, veinmorph_bomb: true, megabomb: false, chaos_100: true,
   items_per_chest: 1, chaos_obtain_pct: 4.6, chaos_duration_min: 2.5,
   lootbug_on: true, lootbug_spawn_rate: 1, lootbug_triple_pct: 0, lootbug_golden_pct: 0,
   lootbug_loot_mult: 1, lootbug_cost_reduction: 0, lootbug_buy_10x: true, lootbug_buy_chests: false, lootbug_buy_cherry: false, lootbug_buy_relic: false, lootbug_buy_arch: false, lootbug_buy_fishing: false, lootbug_caught_ph: 0,
@@ -394,7 +394,7 @@ export function effectiveLootbugSpawnRate(s: Inputs): number {
 }
 
 function buildParams(s: Inputs): P {
-  const founder = s.founder_on;
+  const founder = s.founder_supply_drop_on;
   const p: P = {
     founder_enabled: founder,
     freebie_gems_base: s.freebie_gems,

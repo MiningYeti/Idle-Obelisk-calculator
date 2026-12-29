@@ -23,8 +23,13 @@ export function parseSaveText(text: string): { data?: any; error?: string } {
 }
 
 export function encodeSettings(inputs: Inputs): string {
-  const normalized: Inputs = { ...inputs, bear_on_fueled_cost: inputs.bomb_bear_fueled };
-  return JSON.stringify({ iomGemsSettings: 1, schemaVersion: 5, inputs: normalized });
+  const normalized: Inputs = {
+    ...inputs,
+    bear_on_fueled_cost: inputs.bomb_bear_fueled,
+    founder_on: inputs.founder_supply_drop_on,
+    founder_supply_drop_on: inputs.founder_supply_drop_on,
+  };
+  return JSON.stringify({ iomGemsSettings: 1, schemaVersion: 6, inputs: normalized });
 }
 
 export function restoreSettings(root: any, prev: Inputs): ImportReport {
@@ -111,6 +116,7 @@ function applyDetectedExportBuffs(
 
   if (chaosBanked) out.chaos_100 = true;
   else if (chaosTemp) out.chaos_100 = false;
+  else out.chaos_100 = true;
 
   Object.assign(out, applyExportCorrections(out));
 

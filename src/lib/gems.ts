@@ -483,7 +483,7 @@ function calculateFrogger(s: Inputs, p: P, gsTime: number) {
 }
 
 export type Source = { key: string; label: string; perHour: number; note?: string };
-export type BuyKey = "lootbug_buy_cherry" | "lootbug_buy_chests" | "lootbug_buy_10x" | "lootbug_buy_relic" | "lootbug_buy_arch" | "lootbug_buy_fishing";
+export type BuyKey = "lootbug_buy_chests" | "lootbug_buy_10x" | "lootbug_buy_relic" | "lootbug_buy_arch" | "lootbug_buy_fishing";
 export type BuyOffer = {
   key: BuyKey;
   label: string;
@@ -542,8 +542,6 @@ function computeCore(s: Inputs): Omit<Result, "buys"> {
   let lbCost = 0;
   if (s.lootbug_buy_10x) lbCost += lootbugsPerHour * (GEM_W.bomb10x / GEM_W.total) * Math.max(0, GEM_COST.bomb10x - s.lootbug_cost_reduction) * (1 - golden);
   if (s.lootbug_buy_chests) lbCost += lootbugsPerHour * (GEM_W.chest3 / GEM_W.total) * Math.max(0, GEM_COST.chests - s.lootbug_cost_reduction) * (1 - golden);
-  const cherryCost = s.lootbug_buy_cherry ? lootbugsPerHour * (GEM_W.cherry / GEM_W.total) * Math.max(0, GEM_COST.cherry - s.lootbug_cost_reduction) * (1 - golden) : 0;
-  lbCost += cherryCost;
   // Non-gem gem buffs Keegan buys: only their gem cost is counted (ObeliskFarm assigns them no gem value).
   const lbPaid = (1 - golden);
   const relicCost = s.lootbug_buy_relic ? lootbugsPerHour * (GEM_W.relic / GEM_W.total) * Math.max(0, GEM_COST.relic - s.lootbug_cost_reduction) * lbPaid : 0;
@@ -572,9 +570,8 @@ function computeCore(s: Inputs): Omit<Result, "buys"> {
   p.chaos_totem_uptime = uptime;
 
   const bombBase = calculateGemBombGemsPerHour(p);
-  // Golden lootbugs grant +100 Cherry Charges even when the gem buff is not bought.
-  const cherryRate = s.lootbug_buy_cherry ? 1 : golden;
-  const cherryCharges = lootbugsPerHour * (GEM_W.cherry / GEM_W.total) * cherryRate * 100 * lm;
+  // Golden lootbugs grant +100 Cherry Charges. That free roll is not a gem buy.
+  const cherryCharges = lootbugsPerHour * (GEM_W.cherry / GEM_W.total) * golden * 100 * lm;
   const cherryGems = calculateCherryChargesGemsPerHour(p, cherryCharges);
   const bomb = bombBase + cherryGems;
   const chaosImpact = s.chaos_100
@@ -631,14 +628,13 @@ function computeCore(s: Inputs): Omit<Result, "buys"> {
       totalBombTypes: p.total_bomb_types, lbGems, lbCost, lbChestEv, lb10xEv, chaosImpact, relicCost, archCost, fishingCost,
       froggerFuel, lootfrogsPerHour: frogger.frogsPerHour, lootfrogEvPerFrog: frogger.evPerFrog,
       lootfrogCalculated: frogger.calculated, froggerBombsPerHour: frogger.bombsPerHour, lootfrogSpawnPct: frogger.spawnPct,
-      cherryGems, cherryCost,
+      cherryGems,
     },
   };
 }
 
 function buyCostPerHour(s: Inputs, key: BuyKey, lootbugsPerHour: number, golden: number): number {
   const paid = lootbugsPerHour * (1 - golden);
-  if (key === "lootbug_buy_cherry") return paid * (GEM_W.cherry / GEM_W.total) * Math.max(0, GEM_COST.cherry - s.lootbug_cost_reduction);
   if (key === "lootbug_buy_chests") return paid * (GEM_W.chest3 / GEM_W.total) * Math.max(0, GEM_COST.chests - s.lootbug_cost_reduction);
   if (key === "lootbug_buy_10x") return paid * (GEM_W.bomb10x / GEM_W.total) * Math.max(0, GEM_COST.bomb10x - s.lootbug_cost_reduction);
   if (key === "lootbug_buy_relic") return paid * (GEM_W.relic / GEM_W.total) * Math.max(0, GEM_COST.relic - s.lootbug_cost_reduction);
@@ -647,7 +643,6 @@ function buyCostPerHour(s: Inputs, key: BuyKey, lootbugsPerHour: number, golden:
 }
 
 function buyWeight(key: BuyKey): number {
-  if (key === "lootbug_buy_cherry") return GEM_W.cherry;
   if (key === "lootbug_buy_chests") return GEM_W.chest3;
   if (key === "lootbug_buy_10x") return GEM_W.bomb10x;
   if (key === "lootbug_buy_relic") return GEM_W.relic;
@@ -660,7 +655,6 @@ export function compute(s: Inputs): Result {
   const golden = Math.max(0, Math.min(1, s.lootbug_golden_pct / 100));
   const lootbugsPerHour = base.info.lootbugsPerHour;
   const offers: Array<[BuyKey, string, boolean]> = [
-    ["lootbug_buy_cherry", "+100 Cherry Charges", true],
     ["lootbug_buy_chests", "+3 Item Chests", true],
     ["lootbug_buy_10x", "10× Bomb Recharge", true],
     ["lootbug_buy_relic", "Relic Chest", false],

@@ -47,8 +47,10 @@ export function restoreSettings(root: any, prev: Inputs): ImportReport {
         (key === "bomb_cycle" && v !== "early" && v !== "late")) {
       return fail("That settings code has an invalid value for " + key + ". Nothing was changed.");
     }
+    if (key === "lootbug_buy_cherry") continue;
     (out as unknown as Record<string, unknown>)[key] = v;
   }
+  out.lootbug_buy_cherry = false;
   out.bear_on_fueled_cost = out.bomb_bear_fueled;
   if (out.frogger_fueled) out.frogger_on = true;
   const schemaVersion = typeof root.schemaVersion === "number" ? root.schemaVersion : 1;

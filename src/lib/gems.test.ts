@@ -614,7 +614,7 @@ describe("lootbug buy marginal values", () => {
   it("reports each gem buy return as the total delta with its cost excluded", () => {
     const base = hisSettings();
     const result = compute(base);
-    for (const key of ["lootbug_buy_cherry", "lootbug_buy_chests", "lootbug_buy_10x"] as const) {
+    for (const key of ["lootbug_buy_chests", "lootbug_buy_10x"] as const) {
       const buy = result.buys.find((item) => item.key === key)!;
       const on = compute({ ...base, [key]: true });
       const off = compute({ ...base, [key]: false });
@@ -624,20 +624,24 @@ describe("lootbug buy marginal values", () => {
     }
   });
 
-  it("adds bought cherry charges to Gem Bombs and keeps their cost in Lootbugs", () => {
+  it("keeps free golden cherry charges and ignores a cherry buy flag", () => {
     const base = hisSettings();
-    const off = compute({ ...base, lootbug_buy_cherry: false });
-    const on = compute({ ...base, lootbug_buy_cherry: true });
-    expect(source(on, "bombs")!.perHour).toBeGreaterThan(source(off, "bombs")!.perHour);
-    expect(source(on, "lootbug")!.perHour).toBeLessThan(source(off, "lootbug")!.perHour);
-    expect(on.info.cherryGems).toBeGreaterThan(off.info.cherryGems);
+    const result = compute(base);
+    expect(result.buys.some((buy) => buy.key === ("lootbug_buy_cherry" as never))).toBe(false);
+    expect(result.info.cherryGems).toBeGreaterThan(0);
+    const forced = compute({ ...base, lootbug_buy_cherry: true });
+    expect(forced.info.cherryGems).toBeCloseTo(result.info.cherryGems, 6);
+    expect(source(forced, "lootbug")!.perHour).toBeCloseTo(source(result, "lootbug")!.perHour, 6);
+    const restored = restoreSettings({ iomGemsSettings: 1, schemaVersion: 6, inputs: { ...SITE_DEFAULTS, lootbug_buy_cherry: true } }, SITE_DEFAULTS);
+    expect(restored.inputs.lootbug_buy_cherry).toBe(false);
   });
 
-  it("defaults the new cherry buy off and keeps it in the settings code", () => {
-    expect(SITE_DEFAULTS.lootbug_buy_cherry).toBe(false);
-    const encoded = JSON.parse(encodeSettings({ ...SITE_DEFAULTS, lootbug_buy_cherry: true }));
-    expect(encoded.inputs.lootbug_buy_cherry).toBe(true);
-    expect(restoreSettings(encoded, SITE_DEFAULTS).inputs.lootbug_buy_cherry).toBe(true);
+  it("imports D20 charges distributed as 52 and lets that value change bombs", () => {
+    const report = importSave(JSON.stringify(ownerSave), SITE_DEFAULTS);
+    expect(report.inputs.d20_charges).toBe(52);
+    const base = compute(report.inputs);
+    const edited = compute({ ...report.inputs, d20_charges: 20 });
+    expect(source(edited, "bombs")!.perHour).not.toBeCloseTo(source(base, "bombs")!.perHour, 2);
   });
 
   it("merges old Founder and supply-drop flags into one supply-drop value", () => {
@@ -671,9 +675,8 @@ describe("lootbug buy marginal values", () => {
     expect(keptOff.inputs.chaos_100).toBe(false);
   });
 
-  it("migrates older saves so the cherry buy starts off", () => {
-    const older = migrateStoredInputs({ ...SITE_DEFAULTS, lootbug_buy_cherry: true }, 4, { lootbug_buy_10x: true });
-    expect(older.inputs.lootbug_buy_cherry).toBe(false);
-    expect(older.migrated).toBe(true);
+  it("ignores a stored cherry buy flag", () => {
+    const merged = mergeInputs(SITE_DEFAULTS, { lootbug_buy_cherry: true });
+    expect(merged.lootbug_buy_cherry).toBe(false);
   });
 });

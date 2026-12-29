@@ -18,6 +18,8 @@ export type BoostId =
   | "midas"
   | "prism";
 
+export type ChipId = BoostId | "base" | "other";
+
 export type BoostDef = {
   id: BoostId;
   label: string;
@@ -45,8 +47,11 @@ export const BOOSTS: BoostDef[] = [
 
 export const BOOST_BY_ID: Record<BoostId, BoostDef> = Object.fromEntries(BOOSTS.map((b) => [b.id, b])) as Record<BoostId, BoostDef>;
 
+export const BASE_CHIP = { id: "base" as const, label: "Base", color: "#9aabbc" };
+export const OTHER_CHIP = { id: "other" as const, label: "Other", color: "#9aabbc" };
+
 export type BoostChip = {
-  id: BoostId;
+  id: ChipId;
   label: string;
   color: string;
   perHour: number;
@@ -61,6 +66,23 @@ const FUEL_ONLY: Array<{ id: BoostId; on: keyof Inputs }> = [
   { id: "midas", on: "midas_fueled" },
   { id: "prism", on: "prism_fueled" },
 ];
+
+const FUEL_SOURCES: BoostId[] = ["elixir", "bear", "frogger", ...FUEL_ONLY.map((item) => item.id)];
+
+// A source that is the row itself is not shown as a chip on that row.
+const ROW_OWNER: Record<string, BoostId> = {
+  founder: "founder",
+  frogger_bombs: "frogger",
+  lootfrog: "frogger",
+};
+
+const ROW_SOURCES: Record<string, BoostId[]> = {
+  bombs: ["elixir", "bear", "lootbug10x", "chaos", "cards"],
+  magnet: ["bear", "lootbugChests", "founder"],
+  lootbug: ["bear", "lootbug10x", "lootbugChests"],
+  fuel: FUEL_SOURCES,
+  lobster: ["founder"],
+};
 
 function rowMap(result: Result): Record<string, number> {
   const rows: Record<string, number> = {};
@@ -83,8 +105,6 @@ function chaosOff(s: Inputs): Inputs {
 }
 
 function chestsOff(s: Inputs): Inputs {
-  // Free lootbug chests and the chest buy both land in Charge Magnets.
-  // Turning lootbugs off removes those chests; the buy flag is cleared too.
   return { ...s, lootbug_on: false, lootbug_buy_chests: false };
 }
 
@@ -101,11 +121,11 @@ export function boostActive(s: Inputs, id: BoostId): boolean {
   return fuel ? Boolean(s[fuel.on]) : false;
 }
 
-export function boostOff(s: Inputs, id: BoostId): Inputs {
+export function boostOff(s: Inputs, id: BoostId, rowKey?: string): Inputs {
   if (id === "elixir") return { ...s, elixir_on: false, elixir_fueled: false };
   if (id === "bear") return { ...s, bomb_bear_fueled: false, bear_on_fueled_cost: false };
   if (id === "lootbug10x") return { ...s, lootbug_buy_10x: false };
-  if (id === "lootbugChests") return chestsOff(s);
+  if (id === "lootbugChests") return rowKey === "lootbug" ? { ...s, lootbug_buy_chests: false } : chestsOff(s);
   if (id === "chaos") return chaosOff(s);
   if (id === "cards") return { ...s, gem_card: 0, cherry_card: 0, battery_card: 0, d20_card: 0 };
   if (id === "founder") return { ...s, founder_on: false, founder_supply_drop_on: false };
@@ -115,24 +135,124 @@ export function boostOff(s: Inputs, id: BoostId): Inputs {
   return s;
 }
 
+function withCoalition(s: Inputs, sources: BoostId[], on: Set<BoostId>, rowKey: string): Inputs {
+  let out = s;
+  for (const id of sources) {
+    if (!on.has(id)) out = boostOff(out, id, rowKey);
+  }
+  return out;
+}
+
+function factorial(n: number): number {
+  let value = 1;
+  for (let i = 2; i <= n; i++) value *= i;
+  return value;
+}
+
 const ROW_EPS = 0.05;
+const MULT_EPS = 0.02;
+
+function shapleyShares(sources: BoostId[], value: (on: Set<BoostId>) => number): { base: number; shares: Record<string, number> } {
+  const n = sources.length;
+  const shares: Record<string, number> = {};
+  for (const id of sources) shares[id] = 0;
+  const memo = new Map<string, number>();
+  const coalitionValue = (on: Set<BoostId>) => {
+    const key = sources.filter((id) => on.has(id)).join(",");
+    const cached = memo.get(key);
+    if (cached !== undefined) return cached;
+    const computed = value(on);
+    memo.set(key, computed);
+    return computed;
+  };
+  const total = 1 << n;
+  for (let mask = 0; mask < total; mask++) {
+    const on = new Set<BoostId>();
+    for (let i = 0; i < n; i++) if (mask & (1 << i)) on.add(sources[i]);
+    const size = on.size;
+    const current = coalitionValue(on);
+    for (let i = 0; i < n; i++) {
+      if (mask & (1 << i)) continue;
+      const next = new Set(on);
+      next.add(sources[i]);
+      const weight = (factorial(size) * factorial(n - size - 1)) / factorial(n);
+      shares[sources[i]] += weight * (coalitionValue(next) - current);
+    }
+  }
+  return { base: coalitionValue(new Set()), shares };
+}
+
+function multiplicativeShares(
+  row: number,
+  base: number,
+  sources: BoostId[],
+  onlyOff: Record<string, number>,
+): Record<string, number> | null {
+  if (!(base > ROW_EPS) || !(row > ROW_EPS) || Math.abs(row - base) < ROW_EPS) return null;
+  const logs: Record<string, number> = {};
+  let product = 1;
+  for (const id of sources) {
+    const off = onlyOff[id];
+    if (!(off > ROW_EPS)) return null;
+    const factor = row / off;
+    if (!(factor > 0) || !Number.isFinite(factor)) return null;
+    logs[id] = Math.log(factor);
+    product *= factor;
+  }
+  if (Math.abs(base * product - row) / row > MULT_EPS) return null;
+  const denom = Math.log(row / base);
+  if (!Number.isFinite(denom) || Math.abs(denom) < 1e-12) return null;
+  const shares: Record<string, number> = {};
+  // Split only the amount above Base so Base + source chips equal the row.
+  for (const id of sources) shares[id] = (row - base) * (logs[id] / denom);
+  return shares;
+}
+
+function sourceChip(id: BoostId, perHour: number): BoostChip {
+  const boost = BOOST_BY_ID[id];
+  return { id, label: boost.label, color: boost.color, perHour };
+}
 
 export function boostChipsByRow(s: Inputs): Record<string, BoostChip[]> {
-  const on = compute(s);
-  const onRows = rowMap(on);
+  const onRows = rowMap(compute(s));
   const chips: Record<string, BoostChip[]> = {};
-  for (const boost of BOOSTS) {
-    if (!boostActive(s, boost.id)) continue;
-    const offRows = rowMap(compute(boostOff(s, boost.id)));
-    for (const key of Object.keys(onRows)) {
-      // Lootbug chests only claim the Charge Magnets change. Turning lootbugs
-      // off also moves Gem Bombs and Lootbugs, which belong to other sources.
-      if (boost.id === "lootbugChests" && key !== "magnet") continue;
-      const delta = (onRows[key] ?? 0) - (offRows[key] ?? 0);
-      if (Math.abs(delta) < ROW_EPS) continue;
-      if (!chips[key]) chips[key] = [];
-      chips[key].push({ id: boost.id, label: boost.label, color: boost.color, perHour: delta });
+
+  for (const [rowKey, listed] of Object.entries(ROW_SOURCES)) {
+    const row = onRows[rowKey];
+    if (row === undefined || Math.abs(row) < ROW_EPS) continue;
+    const owner = ROW_OWNER[rowKey];
+    const sources = listed.filter((id) => {
+      if (id === owner || !boostActive(s, id)) return false;
+      if (rowKey === "lootbug" && id === "lootbugChests") return s.lootbug_buy_chests;
+      return true;
+    });
+    if (sources.length === 0 || sources.length > 6) continue;
+
+    const value = (on: Set<BoostId>) => rowMap(compute(withCoalition(s, sources, on, rowKey)))[rowKey] ?? 0;
+    const base = value(new Set());
+    const onlyOff: Record<string, number> = {};
+    for (const id of sources) {
+      const on = new Set(sources);
+      on.delete(id);
+      onlyOff[id] = value(on);
     }
+
+    const costRow = row < 0;
+    const mult = !costRow ? multiplicativeShares(row, base, sources, onlyOff) : null;
+    const split = mult ? { base, shares: mult } : shapleyShares(sources, value);
+    const shown = sources.filter((id) => Math.abs(split.shares[id]) >= ROW_EPS);
+    const remainder = row - shown.reduce((sum, id) => sum + split.shares[id], 0);
+
+    const rowChips: BoostChip[] = [];
+    if (Math.abs(remainder) >= ROW_EPS) {
+      rowChips.push(costRow
+        ? { ...OTHER_CHIP, perHour: remainder }
+        : { ...BASE_CHIP, perHour: remainder });
+    }
+    for (const id of shown) rowChips.push(sourceChip(id, split.shares[id]));
+    // A single chip that only repeats the row adds no split.
+    if (rowChips.length === 1 && Math.abs(rowChips[0].perHour - row) < ROW_EPS) continue;
+    if (rowChips.length > 0) chips[rowKey] = rowChips;
   }
   return chips;
 }

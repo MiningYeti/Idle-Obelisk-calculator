@@ -128,7 +128,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
   color: var(--muted);
   font-size: 0.8rem;
 }
-.boost-stack { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 4px; }
+.boost-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 8px 0 4px; }
+.boost-stack .toggle { width: fit-content; max-width: 100%; }
 .boosted { border-left: 3px solid transparent; padding-left: 6px; }
 .toggle.boosted { align-items: center; border-left: 0; padding-left: 0; }
 .toggle .boost-dot { margin-right: 6px; }

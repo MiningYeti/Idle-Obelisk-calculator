@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { KEEGAN_DEFAULTS, KEEGAN_IMPORT, KEEGAN_SAVE } from "./exampleSave";
 import { compute, SITE_DEFAULTS } from "./gems";
+import keeganSaveNew from "./keegan_save_new.json";
 import { importSave, parseSaveText } from "./save";
 import { mergeInputs } from "./storage";
 
@@ -12,6 +13,13 @@ describe("KEEGAN_SAVE known results", () => {
   it("imports Black Hole 0 as lootfrogs locked", () => {
     expect(KEEGAN_IMPORT.inputs.black_hole_level).toBe(0);
     expect(KEEGAN_IMPORT.inputs.lootfrogs_unlocked).toBe(false);
+    expect(KEEGAN_DEFAULTS.lootbug_buy_10x).toBe(true);
+    expect(KEEGAN_DEFAULTS.lootbug_buy_relic).toBe(true);
+    expect(KEEGAN_DEFAULTS.lootbug_buy_arch).toBe(true);
+    expect(KEEGAN_DEFAULTS.lootbug_buy_fishing).toBe(true);
+  });
+
+  it("Load example preset turns on Keegan lootbug buys", () => {
     expect(KEEGAN_DEFAULTS.lootbug_buy_10x).toBe(true);
     expect(KEEGAN_DEFAULTS.lootbug_buy_relic).toBe(true);
     expect(KEEGAN_DEFAULTS.lootbug_buy_arch).toBe(true);
@@ -36,6 +44,33 @@ describe("KEEGAN_SAVE known results", () => {
     const result = compute(forced);
     expect(source(result, "lootfrog")?.perHour).toBeCloseTo(121.4, 1);
     expect(result.total).toBeCloseTo(1638.7, 1);
+  });
+});
+
+describe("10x Bomb Recharge export buff", () => {
+  const saveText = JSON.stringify(keeganSaveNew);
+
+  it("divides active 10x recharge speed back out and keeps Gem Bombs near 343.51/hr", () => {
+    const report = importSave(saveText, SITE_DEFAULTS);
+    expect(report.error).toBeUndefined();
+    expect(report.inputs.bomb_recharge_speed).toBeCloseTo(18.6455, 4);
+    expect(report.inputs.gem_recharge_s).toBeCloseTo(16.89, 2);
+    expect(report.found.some((line) => line.includes("divided by 10"))).toBe(true);
+    expect(report.notes.some((line) => line.includes("10x Bomb Recharge buff was active"))).toBe(true);
+    const imported = compute(report.inputs);
+    expect(imported.sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(343.51, 2);
+  });
+
+  it("with Keegan lootbug buys on, total is about 1,350.21/hr", () => {
+    const report = importSave(saveText, SITE_DEFAULTS);
+    const inputs = {
+      ...report.inputs,
+      lootbug_buy_10x: true,
+      lootbug_buy_relic: true,
+      lootbug_buy_arch: true,
+      lootbug_buy_fishing: true,
+    };
+    expect(compute(inputs).total).toBeCloseTo(1350.21, 2);
   });
 });
 

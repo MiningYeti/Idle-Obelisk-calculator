@@ -103,13 +103,20 @@ export function importSave(text: string, prev: Inputs): ImportReport {
 
   take("bomb_free_chance", "Free bomb chance %", (v) => { out.free_bomb_pct = v; });
   take("bomb_cherry3x_chance", "Cherry 3x charge chance %", (v) => { out.cherry3x_pct = v; });
-  const rs = num("bomb_recharge_speed");
+  const rsExported = num("bomb_recharge_speed");
+  // The export's bomb_recharge_speed includes temporary buffs active at export time.
+  // lootbug_and_elixir_uptime_array[2] is the 10x Bomb Recharge buff: > 0 while active, small negative while inactive.
+  // The calculator adds the average 10x uptime separately, so divide the active 10x back out.
+  const lbUptime = arr("lootbug_and_elixir_uptime_array");
+  const tenXBuffActive = !!lbUptime && lbUptime.length > 2 && Number.isFinite(lbUptime[2]) && lbUptime[2] > 0;
+  const rs = rsExported !== undefined && tenXBuffActive ? rsExported / 10 : rsExported;
   if (rs === undefined || rs <= 0) missing.push("Bomb recharge speed (bomb_recharge_speed)");
   else {
     out.bomb_recharge_speed = rs;
     out.gem_recharge_s = 315 / rs; out.cherry_recharge_s = 330 / rs; out.battery_recharge_s = 345 / rs; out.d20_recharge_s = 400 / rs;
-    found.push("Bomb recharge speed = " + (Math.round(rs * 10000) / 10000) + "x → Gem/Cherry/Battery/D20 recharge " + [315, 330, 345, 400].map((b) => (b / rs).toFixed(2)).join(" / ") + " s  [bomb_recharge_speed, base cooldowns from wiki]");
+    found.push("Bomb recharge speed = " + (Math.round(rs * 10000) / 10000) + "x" + (tenXBuffActive ? " (export was " + (Math.round((rsExported ?? 0) * 10000) / 10000) + "x while 10x Bomb Recharge was active, divided by 10)" : "") + " → Gem/Cherry/Battery/D20 recharge " + [315, 330, 345, 400].map((b) => (b / rs).toFixed(2)).join(" / ") + " s  [bomb_recharge_speed, base cooldowns from wiki]");
     notes.push("Bomb recharge seconds are derived as the wiki base cooldown (Gem 315, Cherry 330, Battery 345, D20 400 s) ÷ bomb_recharge_speed. Check them against your bomb tooltips if they differ.");
+    if (tenXBuffActive) notes.push("Your export was taken while the 10x Bomb Recharge buff was active, so its bomb recharge speed is 10x higher than normal. It was divided by 10, because the average 10x uptime from Lootbugs and the Elixir drone is counted separately.");
   }
   const ws = arr("workshop_array");
   if (!ws) missing.push("D20 charges / bomb unlocks (workshop_array)");

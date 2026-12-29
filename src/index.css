@@ -164,17 +164,48 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .toggle.nested { margin-left: 22px; }
 .toggle.disabled { opacity: 0.55; }
 
+.help-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+}
 .help {
   display: inline-flex;
-  width: 16px;
-  height: 16px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   border-radius: 50%;
   border: 1px solid var(--border);
+  background: transparent;
   color: var(--muted);
-  font-size: 0.7rem;
+  font-size: 0.85rem;
   align-items: center;
   justify-content: center;
-  cursor: help;
+  cursor: pointer;
+}
+.help-pop {
+  display: none;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  width: max-content;
+  max-width: min(280px, calc(100vw - 16px));
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  color: var(--text);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  box-shadow: var(--shadow);
+  white-space: normal;
+}
+.help-pop.open { display: block; }
+@media (hover: hover) and (pointer: fine) {
+  .help-wrap:hover .help-pop,
+  .help-wrap:focus-within .help-pop { display: block; }
 }
 
 .accordion { padding: 0; margin-top: 8px; }

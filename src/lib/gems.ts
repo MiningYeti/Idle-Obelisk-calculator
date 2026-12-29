@@ -1,5 +1,5 @@
 // ===== ObeliskFarm math port (web/src/lib/gemev/freebieEv.ts + GemEv/Bombs/Lootbug/Drone/Items modules) =====
-// Ported unchanged from the original calculator. Do not alter formulas.
+// Ported from the original calculator. Row totals count each gem source once.
 
 type P = Record<string, any>;
 
@@ -564,18 +564,11 @@ export function compute(s: Inputs): Result {
     ? Math.max(0, bomb - calculateGemBombGemsPerHour({ ...p, gem_bomb_recharge_seconds: p.gem_bomb_recharge_seconds * 2, cherry_bomb_recharge_seconds: p.cherry_bomb_recharge_seconds * 2, battery_bomb_recharge_seconds: p.battery_bomb_recharge_seconds * 2, d20_bomb_recharge_seconds: p.d20_bomb_recharge_seconds * 2 }))
     : bomb - calculateGemBombGemsPerHour({ ...p, chaos_totem_uptime: 0 });
   const valuePerMagnet = calculateChargeMagnetGemsPerHour(p, 20);
-  const chargeMagnetPart = itemsPerChest * 0.026 * valuePerMagnet;
-  const chaosValuePerChestWhen100 = (() => {
-    if (!s.chaos_100 || chaosImpact <= 0 || s.chaos_duration_min <= 0) return 0;
-    const totemsToSustain = (60 * gsPlain) / s.chaos_duration_min;
-    return itemsPerChest * (s.chaos_obtain_pct / 100) * (chaosImpact / totemsToSustain);
-  })();
-  const chestValueFull = chargeMagnetPart + (s.chaos_100 ? chaosValuePerChestWhen100 : chests > 0 ? chaosImpact / chests : 0);
-  const chestValueForLootbug = s.chaos_100 ? chargeMagnetPart : chestValueFull;
-  const totemsPerHour = chests * itemsPerChest * (s.chaos_obtain_pct / 100);
-  p.gift_item_chest_value = chestValueForLootbug;
-  p.gift_chaos_totem_100_from_bombs = s.chaos_100;
-  p.gift_chaos_totem_value_per_totem = s.chaos_100 || totemsPerHour <= 0 ? 0 : chaosImpact / totemsPerHour;
+  // Item-chest Charge Magnets are counted in the Charge Magnets row, and Chaos Totem
+  // value is already inside Gem Bombs. Do not also pay those out through gift EV.
+  p.gift_item_chest_value = 0;
+  p.gift_chaos_totem_100_from_bombs = true;
+  p.gift_chaos_totem_value_per_totem = 0;
   p.gift_charge_magnet_value_per_magnet = !s.fishing_unlocked ? valuePerMagnet : undefined;
 
   const gemsBase = calculateGemsBasePerHour(p);
@@ -584,10 +577,11 @@ export function compute(s: Inputs): Result {
   const shards = calculateSkillShardsEvPerHour(p);
   const founderGems = s.founder_supply_drop_on ? calculateFounderGemsPerHour(p) : 0;
   const chargeMagnet = s.charge_magnets_on ? chests * itemsPerChest * 0.026 * valuePerMagnet : 0;
-  const lbChestEv = lbChests * chestValueForLootbug;
+  const lbChestEv = lbChests * itemsPerChest * 0.026 * valuePerMagnet;
   const bomb10xImpact = bomb - calculateGemBombGemsPerHour({ ...p, bomb_recharge_10x_min_per_hour: 0 });
   const lb10xEv = total10x > 0 ? bomb10xImpact * (lb10xCounted / total10x) : 0;
-  const lbNet = lbGems + lb10xEv + lbChestEv - lbCost;
+  // 10x boost stays in Gem Bombs. Lootbug chest magnets stay in Charge Magnets.
+  const lbNet = lbGems - lbCost;
   const lobster = s.founder_supply_drop_on && s.lobster_jackpot_on
     ? sd.butteryLobsterPerHour * Math.max(0, s.banked_freebies_cap) * getFreebieEvPerClaim(p)
     : 0;

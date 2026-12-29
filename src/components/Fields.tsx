@@ -21,7 +21,10 @@ export function NumberField({
   }, [value]);
   return (
     <label className="field">
-      <span className="field-label">{label}</span>
+      <span className="field-label">
+        {label}
+        {hint ? <Help text={hint} /> : null}
+      </span>
       <input
         type="text"
         inputMode="decimal"
@@ -36,7 +39,6 @@ export function NumberField({
           }
         }}
       />
-      {hint ? <span className="hint">{hint}</span> : null}
     </label>
   );
 }
@@ -45,15 +47,20 @@ export function Toggle({
   label,
   value,
   onChange,
+  hint,
 }: {
   label: string;
   value: boolean;
   onChange: (v: boolean) => void;
+  hint?: string;
 }) {
   return (
     <label className="toggle">
       <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} />
-      <span>{label}</span>
+      <span>
+        {label}
+        {hint ? <Help text={hint} /> : null}
+      </span>
     </label>
   );
 }
@@ -63,15 +70,20 @@ export function Select({
   value,
   onChange,
   options,
+  hint,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   options: Array<{ value: string; label: string }>;
+  hint?: string;
 }) {
   return (
     <label className="field">
-      <span className="field-label">{label}</span>
+      <span className="field-label">
+        {label}
+        {hint ? <Help text={hint} /> : null}
+      </span>
       <select value={value} onChange={(e) => onChange(e.target.value)}>
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -83,6 +95,41 @@ export function Select({
   );
 }
 
+export function Segmented({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  options: Array<{ value: string; label: string }>;
+}) {
+  return (
+    <div className="segmented" role="group" aria-label={label}>
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          className={value === o.value ? "on" : ""}
+          onClick={() => onChange(o.value)}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Help({ text }: { text: string }) {
+  return (
+    <span className="help" title={text} aria-label={text}>
+      ?
+    </span>
+  );
+}
+
 export function FieldGrid({ children }: { children: ReactNode }) {
   return <div className="field-grid">{children}</div>;
 }
@@ -91,32 +138,45 @@ export function ToggleRow({ children }: { children: ReactNode }) {
   return <div className="toggle-row">{children}</div>;
 }
 
+export function Accordion({
+  title,
+  summary,
+  badge,
+  defaultOpen = false,
+  children,
+}: {
+  title: string;
+  summary?: string;
+  badge?: string;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <details className="accordion" open={defaultOpen}>
+      <summary>
+        <span className="acc-title">{title}</span>
+        {summary ? <span className="acc-summary">{summary}</span> : null}
+        {badge ? <span className={"badge " + badge.toLowerCase()}>{badge}</span> : null}
+      </summary>
+      <div className="acc-body">{children}</div>
+    </details>
+  );
+}
+
 export function Section({
   heading,
   caption,
   children,
-  collapsible,
-  defaultOpen = true,
 }: {
   heading: string;
   caption?: string;
   children: ReactNode;
-  collapsible?: boolean;
-  defaultOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
   return (
     <section className="card">
-      {collapsible ? (
-        <button type="button" className="section-toggle" onClick={() => setOpen((v) => !v)}>
-          <h2>{heading}</h2>
-          <span>{open ? "Hide" : "Show"}</span>
-        </button>
-      ) : (
-        <h2>{heading}</h2>
-      )}
+      <h2>{heading}</h2>
       {caption ? <p className="caption">{caption}</p> : null}
-      {(!collapsible || open) ? children : null}
+      {children}
     </section>
   );
 }

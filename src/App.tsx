@@ -1,17 +1,64 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent } from "react";
-import { FieldGrid, NumberField, Section, Select, Toggle, ToggleRow } from "./components/Fields";
+import { Accordion, FieldGrid, NumberField, Section, Segmented, Select, Toggle, ToggleRow } from "./components/Fields";
 import { KEEGAN_DEFAULTS, KEEGAN_IMPORT, KEEGAN_SAVE } from "./lib/exampleSave";
-import { fmt, fmtShort } from "./lib/format";
-import { compute, DRONE_FUELS, SITE_DEFAULTS, type Inputs } from "./lib/gems";
+import { fmt } from "./lib/format";
+import { compute, SITE_DEFAULTS, type Inputs } from "./lib/gems";
 import { encodeSettings, importSave, isSettingsCode, type ImportReport } from "./lib/save";
 import { loadStored, saveStored } from "./lib/storage";
 
 type NumKey = { [K in keyof Inputs]: Inputs[K] extends number ? K : never }[keyof Inputs];
 type BoolKey = { [K in keyof Inputs]: Inputs[K] extends boolean ? K : never }[keyof Inputs];
+type Badge = "Imported" | "Edited" | "Saved" | "";
+
+const FREEBIE_KEYS: Array<keyof Inputs> = [
+  "game_speed", "obelisk_level", "freebie_gems", "freebie_timer_sec", "jackpot_pct", "refresh_pct",
+  "banked_freebies_cap", "stonks_pct", "stonks_mult", "super_stonks_pct", "super_stonks_mult",
+  "ultra_stonks_pct", "ultra_stonks_mult", "stonks_all_mult", "soprano_level", "stonks_on",
+];
+const BOMB_KEYS: Array<keyof Inputs> = [
+  "free_bomb_pct", "cherry3x_pct", "gem_recharge_s", "cherry_recharge_s", "battery_recharge_s",
+  "d20_recharge_s", "d20_charges", "golden_gem_bomb", "veinmorph_bomb", "megabomb", "bomb_recharge_speed",
+];
+const LOOTBUG_KEYS: Array<keyof Inputs> = [
+  "lootbug_spawn_rate", "lootbug_triple_pct", "lootbug_golden_pct", "lootbug_loot_mult", "lootbug_cost_reduction",
+];
+const ITEM_KEYS: Array<keyof Inputs> = ["items_per_chest", "worlds_unlocked", "fishing_unlocked"];
+const DRONE_STAT_KEYS: Array<keyof Inputs> = [
+  "elixir_suit", "frogger_suit", "fuel_duration_mult", "fuel_save_pct", "elixir_crit_chance", "elixir_crit_mult",
+];
+const LOOTFROG_KEYS: Array<keyof Inputs> = [
+  "lootfrogs_unlocked", "lootfrog_loot_mult", "lootfrog_triple_pct", "lootfrog_10x_pct", "lootfrog_capacity",
+  "lootfrog_golden_pct", "lootfrog_golden_mult", "lootfrog_big_pct", "lootfrog_big_mult",
+  "lootfrog_massive_pct", "lootfrog_massive_mult", "black_hole_level",
+];
+
+function sameKeys(a: Inputs, b: Inputs, keys: Array<keyof Inputs>): boolean {
+  return keys.every((k) => a[k] === b[k]);
+}
+
+function groupBadge(current: Inputs, baseline: Inputs | null, imported: boolean, keys: Array<keyof Inputs>): Badge {
+  if (!baseline) return "";
+  if (!sameKeys(current, baseline, keys)) return "Edited";
+  return imported ? "Imported" : "Saved";
+}
+
+function elixirState(s: Inputs): "off" | "equipped" | "fueled" {
+  if (s.elixir_fueled && s.elixir_on) return "fueled";
+  if (s.elixir_on) return "equipped";
+  return "off";
+}
+
+function froggerState(s: Inputs): "off" | "equipped" | "fueled" {
+  if (s.frogger_fueled) return "fueled";
+  if (s.frogger_on) return "equipped";
+  return "off";
+}
 
 export default function App() {
   const stored = useMemo(() => loadStored(), []);
   const [inputs, setInputs] = useState<Inputs>(stored ? stored.inputs : SITE_DEFAULTS);
+  const [baseline, setBaseline] = useState<Inputs | null>(stored ? stored.inputs : null);
+  const [imported, setImported] = useState(false);
   const [paste, setPaste] = useState<string>("");
   const [report, setReport] = useState<ImportReport | null>(
     stored?.report
@@ -21,8 +68,9 @@ export default function App() {
   const [status, setStatus] = useState<string>(
     stored
       ? "Showing the stats saved from your last visit."
-      : "Using generic site defaults. Paste your ExportStats JSON, upload a file, or load the example save.",
+      : "Paste your ExportStats JSON, upload a file, or load the example save.",
   );
+  const [showAllRows, setShowAllRows] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const settingsRef = useRef<HTMLTextAreaElement>(null);
   const [copyStatus, setCopyStatus] = useState<string>("");
@@ -33,7 +81,6 @@ export default function App() {
   }, [inputs, report]);
 
   const result = useMemo(() => compute(inputs), [inputs]);
-
   const setNum = (k: NumKey) => (v: number) => setInputs((s) => ({ ...s, [k]: v }));
   const setBool = (k: BoolKey) => (v: boolean) => setInputs((s) => ({ ...s, [k]: v }));
 
@@ -41,13 +88,16 @@ export default function App() {
     const rep = importSave(text, inputs);
     if (rep.error) { setStatus(rep.error); setReport(null); return; }
     setInputs(rep.inputs);
+    setBaseline(rep.inputs);
     if (isSettingsCode(text)) {
       setReport(null);
+      setImported(false);
       setStatus("Settings code restored, including your manual inputs and toggles.");
       return;
     }
     setReport(rep);
-    setStatus("Imported" + (rep.version ? " game " + rep.version : "") + ". " + rep.found.length + " stats read from the JSON. Review the fields below and adjust anything marked as not in the export.");
+    setImported(true);
+    setStatus("Imported" + (rep.version ? " game " + rep.version : "") + ". " + rep.found.length + " stats read. Check Your settings for anything the export does not include.");
   };
 
   const onFile = (e: ChangeEvent<HTMLInputElement>) => {
@@ -81,69 +131,317 @@ export default function App() {
 
   const loadExample = () => {
     setInputs(KEEGAN_DEFAULTS);
+    setBaseline(KEEGAN_DEFAULTS);
     setReport(KEEGAN_IMPORT);
+    setImported(true);
     setPaste(KEEGAN_SAVE);
-    setStatus("Loaded MiningYeti's example save from Dec 28, 2026 (game v2.2.66), with lootbug buys for 10× Bomb Recharge, Relic Chest, Archaeology, and Fishing Ticks.");
+    setStatus("Loaded MiningYeti's example save, with lootbug buys for 10× Bomb Recharge, Relic Chest, Archaeology, and Fishing Ticks.");
   };
 
   const resetDefaults = () => {
     setInputs(SITE_DEFAULTS);
+    setBaseline(null);
     setReport(null);
+    setImported(false);
     setPaste("");
     setStatus("Reset to generic site defaults.");
   };
 
   const total = result.total;
-  const chartSources = result.sources.filter((s) => Math.abs(s.perHour) > 0.005);
-  const maxAbs = Math.max(1, ...chartSources.map((s) => Math.abs(s.perHour)));
+  const visible = result.sources.filter((s) => showAllRows || Math.abs(s.perHour) > 0.005);
+  const gains = visible.filter((s) => s.perHour >= 0).sort((a, b) => b.perHour - a.perHour);
+  const costs = visible.filter((s) => s.perHour < 0).sort((a, b) => a.perHour - b.perHour);
+  const maxAbs = Math.max(1, ...visible.map((s) => Math.abs(s.perHour)));
+
+  const droneRows: Array<{
+    key: string;
+    label: string;
+    mode: "tri" | "fuel";
+    state: string;
+    grade: number;
+    help: string;
+    onState: (v: string) => void;
+    onGrade: (v: number) => void;
+  }> = [
+    {
+      key: "elixir", label: "Elixir", mode: "tri", state: elixirState(inputs), grade: inputs.elixir_grade,
+      help: "Equipped Elixir grants 10× bomb recharge. Fueled Elixir lasts longer and costs fuel.",
+      onState: (v) => setInputs((s) => ({ ...s, elixir_on: v !== "off", elixir_fueled: v === "fueled" })),
+      onGrade: setNum("elixir_grade"),
+    },
+    {
+      key: "bear", label: "Bomb Bear", mode: "fuel", state: inputs.bomb_bear_fueled ? "fueled" : "off", grade: inputs.bear_grade,
+      help: "Fuel cost only. The spawn bonus is already in your Lootbug spawn rate.",
+      onState: (v) => setInputs((s) => ({ ...s, bomb_bear_fueled: v === "fueled", bear_on_fueled_cost: v === "fueled" })),
+      onGrade: setNum("bear_grade"),
+    },
+    {
+      key: "frogger", label: "Frogger", mode: "tri", state: froggerState(inputs), grade: inputs.frogger_grade,
+      help: "Equipped without fuel fires 1 bomb per shot. Fueled Frogger fires 5 + grade bombs and can spawn Lootfrogs.",
+      onState: (v) => setInputs((s) => ({ ...s, frogger_on: v !== "off", frogger_fueled: v === "fueled" })),
+      onGrade: setNum("frogger_grade"),
+    },
+    { key: "starburst", label: "Starburst", mode: "fuel", state: inputs.starburst_fueled ? "fueled" : "off", grade: inputs.starburst_grade, help: "Fuel cost only.", onState: (v) => setBool("starburst_fueled")(v === "fueled"), onGrade: setNum("starburst_grade") },
+    { key: "chain", label: "Chain Bomber", mode: "fuel", state: inputs.chain_fueled ? "fueled" : "off", grade: inputs.chain_grade, help: "Fuel cost only.", onState: (v) => setBool("chain_fueled")(v === "fueled"), onGrade: setNum("chain_grade") },
+    { key: "void", label: "Void", mode: "fuel", state: inputs.void_fueled ? "fueled" : "off", grade: inputs.void_grade, help: "Fuel cost only.", onState: (v) => setBool("void_fueled")(v === "fueled"), onGrade: setNum("void_grade") },
+    { key: "veinseeker", label: "Veinseeker", mode: "fuel", state: inputs.veinseeker_fueled ? "fueled" : "off", grade: inputs.veinseeker_grade, help: "Fuel cost only.", onState: (v) => setBool("veinseeker_fueled")(v === "fueled"), onGrade: setNum("veinseeker_grade") },
+    { key: "angler", label: "Angler", mode: "fuel", state: inputs.angler_fueled ? "fueled" : "off", grade: inputs.angler_grade, help: "Fuel cost only.", onState: (v) => setBool("angler_fueled")(v === "fueled"), onGrade: setNum("angler_grade") },
+    { key: "midas", label: "Midas", mode: "fuel", state: inputs.midas_fueled ? "fueled" : "off", grade: inputs.midas_grade, help: "Fuel cost only.", onState: (v) => setBool("midas_fueled")(v === "fueled"), onGrade: setNum("midas_grade") },
+    { key: "prism", label: "Prism", mode: "fuel", state: inputs.prism_fueled ? "fueled" : "off", grade: inputs.prism_grade, help: "Fuel cost only.", onState: (v) => setBool("prism_fueled")(v === "fueled"), onGrade: setNum("prism_grade") },
+  ];
 
   return (
     <div className="page">
       <header className="hero">
         <p className="eyebrow">Idle Obelisk Miner</p>
         <h1>Gems per hour</h1>
-        <p className="summary">
-          Paste your ExportStats JSON to fill in your stats, then read gems per hour and per day for each source. The math follows the ObeliskFarm Gem EV calculator.
-        </p>
+        <p className="summary">Paste ExportStats, then read gems per hour. Math follows ObeliskFarm.</p>
       </header>
 
-      <Section heading="Import your save JSON or restore settings" caption="Use the Export Stats to JSON button in the game's Stats menu (or the EXPORTSTATS code), then paste it here or upload the file. You can also paste a settings code saved from this calculator.">
+      <Section heading="Import save">
         <textarea
           className="paste"
           value={paste}
           onChange={(e: ChangeEvent<HTMLTextAreaElement>) => setPaste(e.target.value)}
-          placeholder="Paste your ExportStats JSON or a saved settings code here"
+          placeholder="Paste ExportStats JSON or a settings code"
           spellCheck={false}
           aria-label="Save JSON or settings code"
         />
         <div className="btn-row">
-          <button type="button" className="btn primary" onClick={() => applyText(paste)} disabled={paste.trim() === ""}>Import pasted JSON</button>
-          <button type="button" className="btn" onClick={() => fileRef.current?.click()}>Upload JSON file</button>
+          <button type="button" className="btn primary" onClick={() => applyText(paste)} disabled={paste.trim() === ""}>Import</button>
+          <button type="button" className="btn" onClick={() => fileRef.current?.click()}>Upload file</button>
           <button type="button" className="btn" onClick={loadExample}>Load example (MiningYeti&apos;s save)</button>
-          <button type="button" className="btn quiet" onClick={resetDefaults}>Reset to site defaults</button>
+          <button type="button" className="btn quiet" onClick={resetDefaults}>Reset</button>
           <input ref={fileRef} type="file" accept=".json,.txt,application/json,text/plain" onChange={onFile} hidden />
         </div>
         <p className="status">{status}</p>
+      </Section>
+
+      <section className="results-panel">
+        <div className="headline sticky-summary">
+          <div>
+            <div className="headline-value">{fmt(total, 1)}</div>
+            <div className="headline-label">gems / hour</div>
+          </div>
+          <div>
+            <div className="headline-value secondary">{fmt(total * 24, 0)}</div>
+            <div className="headline-label">gems / day</div>
+          </div>
+        </div>
+        <div className="breakdown">
+          {gains.map((s) => (
+            <div className="src-row" key={s.key}>
+              <div className="src-name">{s.label}</div>
+              <div className="src-nums">
+                <span>{fmt(s.perHour, 1)}/h</span>
+                <span>{fmt(s.perHour * 24, 0)}/d</span>
+              </div>
+              <div className="src-bar"><div className="bar-fill" style={{ width: `${(Math.abs(s.perHour) / maxAbs) * 100}%` }} /></div>
+            </div>
+          ))}
+          {costs.length > 0 ? <div className="cost-label">Costs</div> : null}
+          {costs.map((s) => (
+            <div className="src-row cost" key={s.key}>
+              <div className="src-name">{s.label}</div>
+              <div className="src-nums">
+                <span>{fmt(s.perHour, 1)}/h</span>
+                <span>{fmt(s.perHour * 24, 0)}/d</span>
+              </div>
+              <div className="src-bar"><div className="bar-fill neg" style={{ width: `${(Math.abs(s.perHour) / maxAbs) * 100}%` }} /></div>
+            </div>
+          ))}
+        </div>
+        <button type="button" className="btn quiet tiny" onClick={() => setShowAllRows((v) => !v)}>
+          {showAllRows ? "Hide zero rows" : "Show all sources"}
+        </button>
+      </section>
+
+      <Section heading="Drones" caption="One place to set which drones you are running. Import fills this from the save.">
+        <div className="drone-list">
+          {droneRows.map((d) => (
+            <div className="drone-row" key={d.key}>
+              <div className="drone-name">
+                {d.label}
+                <span className="help" title={d.help}>?</span>
+              </div>
+              <Segmented
+                label={d.label}
+                value={d.state}
+                onChange={d.onState}
+                options={d.mode === "tri"
+                  ? [{ value: "off", label: "Off" }, { value: "equipped", label: "Equipped" }, { value: "fueled", label: "Fueled" }]
+                  : [{ value: "off", label: "Off" }, { value: "fueled", label: "Fueled" }]}
+              />
+              <label className="grade">
+                <span>Grade</span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={String(d.grade)}
+                  onChange={(e) => {
+                    const n = Number(e.target.value.replace(",", "."));
+                    if (e.target.value.trim() !== "" && Number.isFinite(n)) d.onGrade(n);
+                  }}
+                />
+              </label>
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Section heading="Your settings" caption="These are not in the export, or they are play choices. Set them yourself.">
+        <ToggleRow>
+          <Toggle label="Founder" value={inputs.founder_on} onChange={setBool("founder_on")} />
+          <Toggle label="W3 floor debuff" value={inputs.w3_debuff} onChange={setBool("w3_debuff")} hint="−30% game speed on some World 3 floors." />
+          <Toggle label="Skill shards" value={inputs.skill_shards_on} onChange={setBool("skill_shards_on")} hint="Counts skill shards at 12.5 gems each." />
+          <Toggle label="Include lootbugs" value={inputs.lootbug_on} onChange={setBool("lootbug_on")} />
+          <Toggle label="Chaos 100% uptime" value={inputs.chaos_100} onChange={setBool("chaos_100")} hint="Turn on if your recharge times already include Chaos Totem." />
+          <Toggle label="Count Founder Bomb" value={inputs.founder_bomb} onChange={setBool("founder_bomb")} />
+        </ToggleRow>
+        <FieldGrid>
+          <NumberField label="VIP Lounge level" value={inputs.vip_level} onChange={setNum("vip_level")} hint="1–12. Not in the export." />
+          <NumberField label="Skill shard chance (%)" value={inputs.skill_shard_pct} onChange={setNum("skill_shard_pct")} hint="Not in the export. Site default 12%." />
+          <NumberField label="Gem Bomb gem chance (%)" value={inputs.gem_bomb_pct} onChange={setNum("gem_bomb_pct")} hint="Not in the export. Base 3%." />
+          <NumberField label="D20 refill chance (%)" value={inputs.d20_refill_pct} onChange={setNum("d20_refill_pct")} hint="Not in the export. Base 5%." />
+          <Select label="Bomb cycle" value={inputs.bomb_cycle} onChange={(v: string) => setInputs((s) => ({ ...s, bomb_cycle: v }))}
+            options={[{ value: "early", label: "Early: Cherry → Battery → D20 → Gem" }, { value: "late", label: "Late: Cherry → Gem → Battery → D20" }]} />
+          {([["gem_card", "Gem card"], ["cherry_card", "Cherry card"], ["battery_card", "Battery card"], ["d20_card", "D20 card"]] as Array<[NumKey, string]>).map(([k, label]) => (
+            <Select key={k} label={label} value={String(inputs[k])} onChange={(v: string) => setInputs((s) => ({ ...s, [k]: Number(v) }))}
+              options={[{ value: "0", label: "None" }, { value: "1", label: "Card ×1.5" }, { value: "2", label: "Gilded ×2" }, { value: "3", label: "Polychrome ×3" }]} />
+          ))}
+          <NumberField label="Chaos obtain (%)" value={inputs.chaos_obtain_pct} onChange={setNum("chaos_obtain_pct")} />
+          <NumberField label="Chaos duration (min)" value={inputs.chaos_duration_min} onChange={setNum("chaos_duration_min")} />
+          <NumberField label="Caught lootbugs / hour" value={inputs.lootbug_caught_ph ?? 0} onChange={setNum("lootbug_caught_ph")} hint="0 uses the calculated catch rate." />
+          <NumberField label="Other gems / hour" value={inputs.extra_gems_ph} onChange={setNum("extra_gems_ph")} />
+          <NumberField label="Lootfrog gems / hour override" value={inputs.lootfrog_gems_ph} onChange={setNum("lootfrog_gems_ph")} hint="0 uses the calculated Lootfrog value. Does not replace Frogger bombs or fuel." />
+        </FieldGrid>
+        <ToggleRow>
+          <Toggle label="Buy 10× Bomb Recharge" value={inputs.lootbug_buy_10x} onChange={setBool("lootbug_buy_10x")} />
+          <Toggle label="Buy +3 Item Chests" value={inputs.lootbug_buy_chests} onChange={setBool("lootbug_buy_chests")} />
+          <Toggle label="Buy Relic Chest" value={inputs.lootbug_buy_relic ?? false} onChange={setBool("lootbug_buy_relic")} hint="15 gems. Non-gem reward, so only the gem cost is subtracted." />
+          <Toggle label="Buy Archaeology" value={inputs.lootbug_buy_arch ?? false} onChange={setBool("lootbug_buy_arch")} hint="25 gems. Non-gem reward, so only the gem cost is subtracted." />
+          <Toggle label="Buy Fishing Ticks" value={inputs.lootbug_buy_fishing ?? false} onChange={setBool("lootbug_buy_fishing")} hint="35 gems. Non-gem reward, so only the gem cost is subtracted." />
+        </ToggleRow>
+      </Section>
+
+      <section className="card">
+        <h2>Imported stats</h2>
+        <p className="caption">Auto-filled from the save. Collapsed by default, still editable.</p>
+        <Accordion title="Freebies" summary={`${fmt(inputs.freebie_gems, 0)} gems · ${fmt(inputs.freebie_timer_sec, 0)}s timer · ${fmt(inputs.jackpot_pct, 0)}% jackpot`} badge={groupBadge(inputs, baseline, imported, FREEBIE_KEYS)}>
+          <FieldGrid>
+            <NumberField label="Game speed (×)" value={inputs.game_speed} onChange={setNum("game_speed")} />
+            <NumberField label="Obelisk level" value={inputs.obelisk_level} onChange={setNum("obelisk_level")} />
+            <NumberField label="Freebie gems" value={inputs.freebie_gems} onChange={setNum("freebie_gems")} />
+            <NumberField label="Freebie cooldown (s)" value={inputs.freebie_timer_sec} onChange={setNum("freebie_timer_sec")} hint="Before game speed." />
+            <NumberField label="Jackpot (%)" value={inputs.jackpot_pct} onChange={setNum("jackpot_pct")} />
+            <NumberField label="Instant refresh (%)" value={inputs.refresh_pct} onChange={setNum("refresh_pct")} />
+            <NumberField label="Banked freebie cap" value={inputs.banked_freebies_cap} onChange={setNum("banked_freebies_cap")} />
+            <NumberField label="Stonks chance (%)" value={inputs.stonks_pct} onChange={setNum("stonks_pct")} />
+            <NumberField label="Stonks multiplier" value={inputs.stonks_mult} onChange={setNum("stonks_mult")} />
+            <NumberField label="Super Stonks (%)" value={inputs.super_stonks_pct} onChange={setNum("super_stonks_pct")} />
+            <NumberField label="Super Stonks mult" value={inputs.super_stonks_mult} onChange={setNum("super_stonks_mult")} />
+            <NumberField label="Ultra Stonks (%)" value={inputs.ultra_stonks_pct} onChange={setNum("ultra_stonks_pct")} />
+            <NumberField label="Ultra Stonks mult" value={inputs.ultra_stonks_mult} onChange={setNum("ultra_stonks_mult")} />
+            <NumberField label="All Stonks mult" value={inputs.stonks_all_mult} onChange={setNum("stonks_all_mult")} />
+            <Select label="Statue of Soprano" value={String(inputs.soprano_level)} onChange={(v: string) => setInputs((s) => ({ ...s, soprano_level: Number(v) }))}
+              options={[{ value: "0", label: "Not built" }, { value: "1", label: "Normal" }, { value: "2", label: "Gilded" }, { value: "3", label: "Platinized" }]} />
+          </FieldGrid>
+          <ToggleRow>
+            <Toggle label="Stonks unlocked" value={inputs.stonks_on} onChange={setBool("stonks_on")} />
+          </ToggleRow>
+        </Accordion>
+        <Accordion title="Bombs" summary={`Gem ${fmt(inputs.gem_recharge_s, 1)}s · free ${fmt(inputs.free_bomb_pct, 0)}% · D20 ${fmt(inputs.d20_charges, 0)}`} badge={groupBadge(inputs, baseline, imported, BOMB_KEYS)}>
+          <FieldGrid>
+            <NumberField label="Free bomb (%)" value={inputs.free_bomb_pct} onChange={setNum("free_bomb_pct")} />
+            <NumberField label="Cherry 3× (%)" value={inputs.cherry3x_pct} onChange={setNum("cherry3x_pct")} />
+            <NumberField label="Gem recharge (s)" value={inputs.gem_recharge_s} onChange={setNum("gem_recharge_s")} hint="Before game speed and without Chaos Totem." />
+            <NumberField label="Cherry recharge (s)" value={inputs.cherry_recharge_s} onChange={setNum("cherry_recharge_s")} />
+            <NumberField label="Battery recharge (s)" value={inputs.battery_recharge_s} onChange={setNum("battery_recharge_s")} />
+            <NumberField label="D20 recharge (s)" value={inputs.d20_recharge_s} onChange={setNum("d20_recharge_s")} />
+            <NumberField label="D20 charges" value={inputs.d20_charges} onChange={setNum("d20_charges")} />
+          </FieldGrid>
+          <ToggleRow>
+            <Toggle label="Golden Gem Bomb" value={inputs.golden_gem_bomb} onChange={setBool("golden_gem_bomb")} hint="Gem chance ×1.25." />
+            <Toggle label="Veinmorph" value={inputs.veinmorph_bomb} onChange={setBool("veinmorph_bomb")} />
+            <Toggle label="Megabomb" value={inputs.megabomb} onChange={setBool("megabomb")} />
+          </ToggleRow>
+        </Accordion>
+        <Accordion title="Lootbugs" summary={`spawn ${fmt(inputs.lootbug_spawn_rate, 2)}× · triple ${fmt(inputs.lootbug_triple_pct, 0)}% · loot ${fmt(inputs.lootbug_loot_mult, 2)}×`} badge={groupBadge(inputs, baseline, imported, LOOTBUG_KEYS)}>
+          <FieldGrid>
+            <NumberField label="Spawn rate (×)" value={inputs.lootbug_spawn_rate} onChange={setNum("lootbug_spawn_rate")} hint="As shown in-game, Bomb Bear included." />
+            <NumberField label="Triple (%)" value={inputs.lootbug_triple_pct} onChange={setNum("lootbug_triple_pct")} />
+            <NumberField label="Golden (%)" value={inputs.lootbug_golden_pct} onChange={setNum("lootbug_golden_pct")} />
+            <NumberField label="Loot multiplier" value={inputs.lootbug_loot_mult} onChange={setNum("lootbug_loot_mult")} />
+            <NumberField label="Gem cost reduction" value={inputs.lootbug_cost_reduction} onChange={setNum("lootbug_cost_reduction")} />
+          </FieldGrid>
+        </Accordion>
+        <Accordion title="Items & Chaos" summary={`${fmt(inputs.items_per_chest, 0)} items/chest · ${fmt(inputs.worlds_unlocked, 0)} worlds`} badge={groupBadge(inputs, baseline, imported, ITEM_KEYS)}>
+          <FieldGrid>
+            <NumberField label="Items per chest" value={inputs.items_per_chest} onChange={setNum("items_per_chest")} />
+            <NumberField label="Worlds unlocked" value={inputs.worlds_unlocked} onChange={setNum("worlds_unlocked")} />
+          </FieldGrid>
+          <ToggleRow>
+            <Toggle label="Fishing unlocked" value={inputs.fishing_unlocked} onChange={setBool("fishing_unlocked")} hint="Elixir uses 10 buffs instead of 9." />
+          </ToggleRow>
+        </Accordion>
+        <Accordion title="Drone stats" summary={`Elixir suit ${fmt(inputs.elixir_suit, 0)} · Frogger suit ${fmt(inputs.frogger_suit, 0)} · fuel ${fmt(inputs.fuel_duration_mult, 2)}×`} badge={groupBadge(inputs, baseline, imported, DRONE_STAT_KEYS)}>
+          <FieldGrid>
+            <NumberField label="Elixir suit" value={inputs.elixir_suit} onChange={setNum("elixir_suit")} />
+            <NumberField label="Frogger suit" value={inputs.frogger_suit} onChange={setNum("frogger_suit")} hint="Autofire every 30s of game time, minus 1.5s per level." />
+            <NumberField label="Fuel duration (×)" value={inputs.fuel_duration_mult} onChange={setNum("fuel_duration_mult")} />
+            <NumberField label="Fuel save (%)" value={inputs.fuel_save_pct} onChange={setNum("fuel_save_pct")} />
+            <NumberField label="Elixir crit chance" value={inputs.elixir_crit_chance} onChange={setNum("elixir_crit_chance")} />
+            <NumberField label="Elixir crit mult" value={inputs.elixir_crit_mult} onChange={setNum("elixir_crit_mult")} />
+          </FieldGrid>
+        </Accordion>
+        <Accordion title="Lootfrogs" summary={`${inputs.lootfrogs_unlocked ? "counted" : "locked"} · loot ${fmt(inputs.lootfrog_loot_mult, 2)}× · cap ${fmt(inputs.lootfrog_capacity, 0)}`} badge={groupBadge(inputs, baseline, imported, LOOTFROG_KEYS)}>
+          <ToggleRow>
+            <Toggle label="Count lootfrogs" value={inputs.lootfrogs_unlocked} onChange={setBool("lootfrogs_unlocked")} />
+          </ToggleRow>
+          <FieldGrid>
+            <NumberField label="Loot multiplier" value={inputs.lootfrog_loot_mult} onChange={setNum("lootfrog_loot_mult")} />
+            <NumberField label="Triple (%)" value={inputs.lootfrog_triple_pct} onChange={setNum("lootfrog_triple_pct")} />
+            <NumberField label="10× (%)" value={inputs.lootfrog_10x_pct} onChange={setNum("lootfrog_10x_pct")} />
+            <NumberField label="Capacity" value={inputs.lootfrog_capacity} onChange={setNum("lootfrog_capacity")} />
+            <NumberField label="Golden (%)" value={inputs.lootfrog_golden_pct} onChange={setNum("lootfrog_golden_pct")} />
+            <NumberField label="Golden mult" value={inputs.lootfrog_golden_mult} onChange={setNum("lootfrog_golden_mult")} />
+            <NumberField label="Big (%)" value={inputs.lootfrog_big_pct} onChange={setNum("lootfrog_big_pct")} />
+            <NumberField label="Big mult" value={inputs.lootfrog_big_mult} onChange={setNum("lootfrog_big_mult")} />
+            <NumberField label="Massive (%)" value={inputs.lootfrog_massive_pct} onChange={setNum("lootfrog_massive_pct")} />
+            <NumberField label="Massive mult" value={inputs.lootfrog_massive_mult} onChange={setNum("lootfrog_massive_mult")} />
+          </FieldGrid>
+          <p className="caption">
+            Calculated Lootfrogs: {fmt(result.info.lootfrogCalculated, 1)} gems/h if you collect every one.
+            {inputs.black_hole_level === 0 ? " This export has Black Hole 0, so Lootfrogs are not unlocked in game yet." : ""}
+          </p>
+        </Accordion>
+      </section>
+
+      <Accordion title="Details & import log" summary="Intermediates, missing stats, and the settings code">
+        <p className="caption">
+          Chaos uptime {fmt(result.info.chaosUptime * 100, 1)}%. Chests/h {fmt(result.info.chests, 1)}. Lootbugs/h {fmt(result.info.lootbugsPerHour, 1)}.
+          10× from Elixir {fmt(result.info.drone10x, 1)} min/h, from Lootbug {fmt(result.info.lb10xMin, 1)} min/h.
+          Bomb types {result.info.totalBombTypes}. Gift EV {fmt(result.info.giftEv, 1)}.
+          Freebie claims/h {fmt(result.info.freebiesPerHour, 1)}.
+        </p>
+        {inputs.frogger_on || inputs.frogger_fueled ? (
+          <p className="caption">
+            Lootfrogs {fmt(result.info.lootfrogsPerHour, 2)} initial spawns/h. Frogger fires {fmt(result.info.froggerBombsPerHour, 0)} bombs/h.
+            Frogger fuel {fmt(result.info.froggerFuel, 1)} gems/h.
+          </p>
+        ) : null}
         {report && report.missing.length > 0 ? (
           <div className="callout warning">
-            <strong>Not in the export, so check these yourself</strong>
-            <ul>
-              {report.missing.map((item) => <li key={item}>{item}</li>)}
-            </ul>
+            <strong>Not in the export</strong>
+            <ul>{report.missing.map((item) => <li key={item}>{item}</li>)}</ul>
           </div>
         ) : null}
         {report && report.notes.length > 0 ? <p className="caption">{report.notes.join(" ")}</p> : null}
         {report && report.found.length > 0 ? (
-          <Section heading="Stats read from the JSON" collapsible defaultOpen={false}>
-            <ul className="found-list">
-              {report.found.map((item) => <li key={item}>{item}</li>)}
-            </ul>
-          </Section>
+          <ul className="found-list">{report.found.map((item) => <li key={item}>{item}</li>)}</ul>
         ) : null}
         <div className="settings-block">
-          <p className="caption">
-            Inputs are saved in this browser automatically, including manual entries and toggles. Copy and keep this code as a backup, or paste it into the box above to restore everything.
-          </p>
+          <p className="caption">Inputs save in this browser automatically. Copy this code to restore everything later.</p>
           <label className="field-label" htmlFor="iom-settings-code">Settings code</label>
           <textarea
             id="iom-settings-code"
@@ -159,241 +457,7 @@ export default function App() {
             {copyStatus ? <span className="caption" role="status">{copyStatus}</span> : null}
           </div>
         </div>
-      </Section>
-
-      <Section heading="Results" caption="Gem-equivalents, as on ObeliskFarm. Per day = per hour × 24.">
-        <div className="metrics">
-          <div className="metric"><div className="metric-value">{fmt(total, 1)}</div><div className="metric-label">Total gems / hour</div></div>
-          <div className="metric"><div className="metric-value">{fmt(total * 24, 0)}</div><div className="metric-label">Total gems / day</div></div>
-          <div className="metric"><div className="metric-value">{fmt(result.info.freebiesPerHour, 1)}</div><div className="metric-label">Freebie claims / hour</div></div>
-          <div className="metric"><div className="metric-value">{fmt(result.info.total10x, 1)}</div><div className="metric-label">10× bomb recharge min / hour</div></div>
-        </div>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Source</th>
-                <th>Gems / hour</th>
-                <th>Gems / day</th>
-                <th>Share of total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {result.sources.map((s) => (
-                <tr key={s.key}>
-                  <td>{s.label}</td>
-                  <td>{fmt(s.perHour, 1)}</td>
-                  <td>{fmt(s.perHour * 24, 0)}</td>
-                  <td>{total !== 0 ? fmt((s.perHour / total) * 100, 1) + "%" : "—"}</td>
-                </tr>
-              ))}
-              <tr className="total-row">
-                <td>Total</td>
-                <td>{fmt(total, 1)}</td>
-                <td>{fmt(total * 24, 0)}</td>
-                <td>100%</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        {chartSources.length > 0 ? (
-          <div className="bars" aria-label="Gems per hour by source">
-            {chartSources.map((s) => (
-              <div className="bar-row" key={s.key}>
-                <div className="bar-label">{s.label}</div>
-                <div className="bar-track">
-                  <div
-                    className={"bar-fill" + (s.perHour < 0 ? " neg" : "")}
-                    style={{ width: `${(Math.abs(s.perHour) / maxAbs) * 100}%` }}
-                  />
-                </div>
-                <div className="bar-value">{fmtShort(s.perHour)}/h</div>
-              </div>
-            ))}
-          </div>
-        ) : null}
-        <p className="caption">
-          Chaos Totem uptime used: {fmt(result.info.chaosUptime * 100, 1)}%. Item chests per hour: {fmt(result.info.chests, 1)}. Lootbugs per hour: {fmt(result.info.lootbugsPerHour, 1)}
-          {result.info.bearMult > 1 ? " (Bomb Bear ×" + fmt(result.info.bearMult, 2) + " spawn rate)" : ""}. 10× bomb recharge from Elixir drone: {fmt(result.info.drone10x, 1)} min/h, from Lootbug: {fmt(result.info.lb10xMin, 1)} min/h.
-          Bomb types counted: {result.info.totalBombTypes}. Gift EV: {fmt(result.info.giftEv, 1)} gems per gift.
-        </p>
-        {inputs.frogger_on || inputs.frogger_fueled ? (
-          <p className="caption">
-            Lootfrogs: {fmt(result.info.lootfrogsPerHour, 2)} initial spawns per hour, before Frogspawn. Frogger fires {fmt(result.info.froggerBombsPerHour, 0)} bombs per hour.
-            Frogger fuel, included in Drone fuel cost: {fmt(result.info.froggerFuel, 1)} gems/h.
-            {inputs.lootfrog_gems_ph > 0 ? " Lootfrogs are using your manual override." : ""}
-          </p>
-        ) : null}
-      </Section>
-
-      <Section heading="General">
-        <FieldGrid>
-          <NumberField label="Game speed (×)" value={inputs.game_speed} onChange={setNum("game_speed")} />
-          <NumberField label="Obelisk level" value={inputs.obelisk_level} onChange={setNum("obelisk_level")} />
-        </FieldGrid>
-        <ToggleRow>
-          <Toggle label="W3 floor debuff (−30% game speed)" value={inputs.w3_debuff} onChange={setBool("w3_debuff")} />
-        </ToggleRow>
-      </Section>
-
-      <Section heading="Freebies">
-        <FieldGrid>
-          <NumberField label="Freebie gems (per roll)" value={inputs.freebie_gems} onChange={setNum("freebie_gems")} />
-          <NumberField label="Freebie cooldown (seconds, before game speed)" value={inputs.freebie_timer_sec} onChange={setNum("freebie_timer_sec")} />
-          <NumberField label="Freebie jackpot chance (%)" value={inputs.jackpot_pct} onChange={setNum("jackpot_pct")} />
-          <NumberField label="Instant refresh chance (%)" value={inputs.refresh_pct} onChange={setNum("refresh_pct")} />
-          <NumberField label="Skill shard chance (%)" value={inputs.skill_shard_pct} onChange={setNum("skill_shard_pct")} />
-          <NumberField label="Banked freebie cap (for Buttery Lobster)" value={inputs.banked_freebies_cap} onChange={setNum("banked_freebies_cap")} />
-        </FieldGrid>
-        <ToggleRow>
-          <Toggle label="Include skill shards (12.5 gems each)" value={inputs.skill_shards_on} onChange={setBool("skill_shards_on")} />
-          <Toggle label="Stonks unlocked" value={inputs.stonks_on} onChange={setBool("stonks_on")} />
-        </ToggleRow>
-        <FieldGrid>
-          <NumberField label="Stonks chance (%)" value={inputs.stonks_pct} onChange={setNum("stonks_pct")} hint="ObeliskFarm's own screen fixes this at 1%." />
-          <NumberField label="Stonks multiplier (×)" value={inputs.stonks_mult} onChange={setNum("stonks_mult")} />
-          <NumberField label="Super Stonks chance (%)" value={inputs.super_stonks_pct} onChange={setNum("super_stonks_pct")} />
-          <NumberField label="Super Stonks multiplier (×)" value={inputs.super_stonks_mult} onChange={setNum("super_stonks_mult")} />
-          <NumberField label="Ultra Stonks chance (%)" value={inputs.ultra_stonks_pct} onChange={setNum("ultra_stonks_pct")} />
-          <NumberField label="Ultra Stonks multiplier (×)" value={inputs.ultra_stonks_mult} onChange={setNum("ultra_stonks_mult")} />
-          <NumberField label="All Stonks multiplier (×)" value={inputs.stonks_all_mult} onChange={setNum("stonks_all_mult")} />
-          <Select label="Statue of Soprano" value={String(inputs.soprano_level)} onChange={(v: string) => setInputs((s) => ({ ...s, soprano_level: Number(v) }))}
-            options={[{ value: "0", label: "Not built" }, { value: "1", label: "Normal" }, { value: "2", label: "Gilded" }, { value: "3", label: "Platinized" }]} />
-        </FieldGrid>
-      </Section>
-
-      <Section heading="Founder supply drop">
-        <ToggleRow>
-          <Toggle label="Founder enabled" value={inputs.founder_on} onChange={setBool("founder_on")} />
-        </ToggleRow>
-        <FieldGrid>
-          <NumberField label="VIP Lounge level (1–12)" value={inputs.vip_level} onChange={setNum("vip_level")} />
-          <NumberField label="Worlds unlocked (1–4)" value={inputs.worlds_unlocked} onChange={setNum("worlds_unlocked")} />
-        </FieldGrid>
-      </Section>
-
-      <Section heading="Bombs" caption="Recharge seconds are before game speed and without Chaos Totem, as on ObeliskFarm's Bombs page.">
-        <FieldGrid>
-          <NumberField label="Free bomb chance (%)" value={inputs.free_bomb_pct} onChange={setNum("free_bomb_pct")} />
-          <NumberField label="Cherry 3× charge chance (%)" value={inputs.cherry3x_pct} onChange={setNum("cherry3x_pct")} />
-          <NumberField label="Gem Bomb recharge (s)" value={inputs.gem_recharge_s} onChange={setNum("gem_recharge_s")} />
-          <NumberField label="Cherry Bomb recharge (s)" value={inputs.cherry_recharge_s} onChange={setNum("cherry_recharge_s")} />
-          <NumberField label="Battery Bomb recharge (s)" value={inputs.battery_recharge_s} onChange={setNum("battery_recharge_s")} />
-          <NumberField label="D20 Bomb recharge (s)" value={inputs.d20_recharge_s} onChange={setNum("d20_recharge_s")} />
-          <NumberField label="Gem Bomb gem chance (%)" value={inputs.gem_bomb_pct} onChange={setNum("gem_bomb_pct")} />
-          <NumberField label="D20 charges distributed" value={inputs.d20_charges} onChange={setNum("d20_charges")} />
-          <NumberField label="D20 refill chance (%)" value={inputs.d20_refill_pct} onChange={setNum("d20_refill_pct")} />
-          <Select label="Bomb cycle" value={inputs.bomb_cycle} onChange={(v: string) => setInputs((s) => ({ ...s, bomb_cycle: v }))}
-            options={[{ value: "early", label: "Early: Cherry → Battery → D20 → Gem" }, { value: "late", label: "Late: Cherry → Gem → Battery → D20" }]} />
-        </FieldGrid>
-        <FieldGrid>
-          {([["gem_card", "Gem Bomb recharge card"], ["cherry_card", "Cherry Bomb recharge card"], ["battery_card", "Battery Bomb recharge card"], ["d20_card", "D20 Bomb recharge card"]] as Array<[NumKey, string]>).map(([k, label]) => (
-            <Select key={k} label={label} value={String(inputs[k])} onChange={(v: string) => setInputs((s) => ({ ...s, [k]: Number(v) }))}
-              options={[{ value: "0", label: "None" }, { value: "1", label: "Card (×1.5)" }, { value: "2", label: "Gilded (×2)" }, { value: "3", label: "Polychrome (×3)" }]} />
-          ))}
-        </FieldGrid>
-        <ToggleRow>
-          <Toggle label="Golden Gem Bomb (gem chance ×1.25)" value={inputs.golden_gem_bomb} onChange={setBool("golden_gem_bomb")} />
-          <Toggle label="Count Founder Bomb in bomb types" value={inputs.founder_bomb} onChange={setBool("founder_bomb")} />
-          <Toggle label="Veinmorph bomb unlocked" value={inputs.veinmorph_bomb} onChange={setBool("veinmorph_bomb")} />
-          <Toggle label="Megabomb unlocked" value={inputs.megabomb} onChange={setBool("megabomb")} />
-          <Toggle label="Chaos Totem 100% uptime (recharge times already include it)" value={inputs.chaos_100} onChange={setBool("chaos_100")} />
-        </ToggleRow>
-      </Section>
-
-      <Section heading="Item chests: Charge Magnet and Chaos Totem">
-        <FieldGrid>
-          <NumberField label="Items per item chest" value={inputs.items_per_chest} onChange={setNum("items_per_chest")} />
-          <NumberField label="Chaos Totem obtain chance (%)" value={inputs.chaos_obtain_pct} onChange={setNum("chaos_obtain_pct")} />
-          <NumberField label="Chaos Totem duration (minutes)" value={inputs.chaos_duration_min} onChange={setNum("chaos_duration_min")} />
-        </FieldGrid>
-      </Section>
-
-      <Section heading="Lootbugs">
-        <ToggleRow>
-          <Toggle label="Include lootbugs" value={inputs.lootbug_on} onChange={setBool("lootbug_on")} />
-        </ToggleRow>
-        <FieldGrid>
-          <NumberField label="Lootbug spawn rate (×, as shown in-game, Bomb Bear included)" value={inputs.lootbug_spawn_rate} onChange={setNum("lootbug_spawn_rate")} />
-          <NumberField label="Lootbugs you actually catch per hour (0 = use the calculated rate)" value={inputs.lootbug_caught_ph ?? 0} onChange={setNum("lootbug_caught_ph")} />
-          <NumberField label="Triple lootbug chance (%)" value={inputs.lootbug_triple_pct} onChange={setNum("lootbug_triple_pct")} />
-          <NumberField label="Golden lootbug chance (%)" value={inputs.lootbug_golden_pct} onChange={setNum("lootbug_golden_pct")} />
-          <NumberField label="Lootbug loot multiplier (×)" value={inputs.lootbug_loot_mult} onChange={setNum("lootbug_loot_mult")} />
-          <NumberField label="Lootbug gem cost reduction" value={inputs.lootbug_cost_reduction} onChange={setNum("lootbug_cost_reduction")} />
-          <NumberField label="Bomb Bear fuel grade" value={inputs.bear_grade} onChange={setNum("bear_grade")} />
-        </FieldGrid>
-        <ToggleRow>
-          <Toggle label="Bomb Bear equipped and fueled" value={inputs.bomb_bear_fueled} onChange={(v: boolean) => setInputs((s) => ({ ...s, bomb_bear_fueled: v, bear_on_fueled_cost: v }))} />
-          <Toggle label="Buy 10× Bomb Recharge gem buff" value={inputs.lootbug_buy_10x} onChange={setBool("lootbug_buy_10x")} />
-          <Toggle label="Buy +3 Item Chests gem buff" value={inputs.lootbug_buy_chests} onChange={setBool("lootbug_buy_chests")} />
-          <Toggle label="Buy +1 Relic Chest gem buff (15 gems)" value={inputs.lootbug_buy_relic ?? false} onChange={setBool("lootbug_buy_relic")} />
-          <Toggle label="Buy Archaeology +600 Attacks gem buff (25 gems)" value={inputs.lootbug_buy_arch ?? false} onChange={setBool("lootbug_buy_arch")} />
-          <Toggle label="Buy Fishing +12 Ticks gem buff (35 gems)" value={inputs.lootbug_buy_fishing ?? false} onChange={setBool("lootbug_buy_fishing")} />
-        </ToggleRow>
-        <p className="caption">
-          Gem buff costs are the base cost (10× Bomb Recharge and Relic Chest 15, Archaeology 25, Fishing Ticks 35) minus your cost reduction, and golden lootbugs make them free. The Relic Chest, Archaeology and Fishing Ticks buffs give non-gem rewards, so only their gem cost is subtracted from Lootbug net. Buff weights follow ObeliskFarm.
-        </p>
-      </Section>
-
-      <Section heading="Drones" caption="Fuel costs 5 gems each. Fuel duration multiplier and save chance come from the export.">
-        <FieldGrid>
-          <NumberField label="Elixir fuel grade" value={inputs.elixir_grade} onChange={setNum("elixir_grade")} />
-          <NumberField label="Elixir suit level" value={inputs.elixir_suit} onChange={setNum("elixir_suit")} />
-          <NumberField label="Fuel duration multiplier (×)" value={inputs.fuel_duration_mult} onChange={setNum("fuel_duration_mult")} />
-          <NumberField label="Fuel save chance (%)" value={inputs.fuel_save_pct} onChange={setNum("fuel_save_pct")} />
-          {DRONE_FUELS.filter((d) => d.key !== "elixir" && d.key !== "bear" && d.key !== "frogger").map((d) => (
-            <NumberField key={d.key} label={d.label + " fuel grade"} value={inputs[d.grade as NumKey]} onChange={setNum(d.grade as NumKey)} />
-          ))}
-        </FieldGrid>
-        <ToggleRow>
-          <Toggle label="Elixir drone equipped" value={inputs.elixir_on} onChange={(v: boolean) => setInputs((s) => ({ ...s, elixir_on: v, elixir_fueled: v ? s.elixir_fueled : false }))} />
-          <Toggle label="Elixir drone fueled" value={inputs.elixir_fueled && inputs.elixir_on} onChange={(v: boolean) => setInputs((s) => ({ ...s, elixir_fueled: v, elixir_on: v ? true : s.elixir_on }))} />
-          <Toggle label="Fishing unlocked (10 Elixir buffs instead of 9)" value={inputs.fishing_unlocked} onChange={setBool("fishing_unlocked")} />
-          <Toggle label="Starburst fueled" value={inputs.starburst_fueled} onChange={setBool("starburst_fueled")} />
-          <Toggle label="Frogger fueled" value={inputs.frogger_fueled} onChange={(v: boolean) => setInputs((s) => ({ ...s, frogger_fueled: v, frogger_on: v }))} />
-          <Toggle label="Void fueled" value={inputs.void_fueled} onChange={setBool("void_fueled")} />
-          <Toggle label="Veinseeker fueled" value={inputs.veinseeker_fueled} onChange={setBool("veinseeker_fueled")} />
-          <Toggle label="Angler fueled" value={inputs.angler_fueled} onChange={setBool("angler_fueled")} />
-          <Toggle label="Chain Bomber fueled" value={inputs.chain_fueled} onChange={setBool("chain_fueled")} />
-          <Toggle label="Midas fueled" value={inputs.midas_fueled} onChange={setBool("midas_fueled")} />
-          <Toggle label="Prism fueled" value={inputs.prism_fueled} onChange={setBool("prism_fueled")} />
-        </ToggleRow>
-        <p className="caption">
-          Starburst, Void, Veinseeker, Angler, Chain Bomber, Midas and Prism affect ore, stars, portals or fishing rather than direct gems. For those drones, and for Bomb Bear (whose spawn bonus is already in your Lootbug spawn rate), this calculator subtracts fuel cost only.
-        </p>
-      </Section>
-
-      <Section heading="Frogger drone and Lootfrogs" caption="Turning on Frogger fueled in Drones equips it and counts Lootfrogs, Frogger bombs and fuel. Equipped without fuel, Frogger fires one bomb per autofire and does not spawn Lootfrogs.">
-        <ToggleRow>
-          <Toggle label="Frogger equipped" value={inputs.frogger_on || inputs.frogger_fueled} onChange={(v: boolean) => setInputs((s) => ({ ...s, frogger_on: v, frogger_fueled: v ? s.frogger_fueled : false }))} />
-          <Toggle label="Count lootfrogs" value={inputs.lootfrogs_unlocked} onChange={setBool("lootfrogs_unlocked")} />
-        </ToggleRow>
-        <FieldGrid>
-          <NumberField label="Frogger suit level" value={inputs.frogger_suit} onChange={setNum("frogger_suit")} hint="Autofire every 30 seconds of game time, minus 1.5 seconds per level." />
-          <NumberField label="Frogger fuel grade" value={inputs.frogger_grade} onChange={setNum("frogger_grade")} hint="0.003% Lootfrog chance per grade, up to 0.135%. Fueled Frogger fires 5 + grade bombs." />
-          <NumberField label="Lootfrog loot multiplier (×)" value={inputs.lootfrog_loot_mult} onChange={setNum("lootfrog_loot_mult")} />
-          <NumberField label="Triple lootfrog chance (%)" value={inputs.lootfrog_triple_pct} onChange={setNum("lootfrog_triple_pct")} />
-          <NumberField label="10× lootfrog chance (%)" value={inputs.lootfrog_10x_pct} onChange={setNum("lootfrog_10x_pct")} />
-          <NumberField label="Lootfrog capacity" value={inputs.lootfrog_capacity} onChange={setNum("lootfrog_capacity")} />
-          <NumberField label="Golden lootfrog chance (%)" value={inputs.lootfrog_golden_pct} onChange={setNum("lootfrog_golden_pct")} />
-          <NumberField label="Golden lootfrog multiplier (×)" value={inputs.lootfrog_golden_mult} onChange={setNum("lootfrog_golden_mult")} />
-          <NumberField label="Big lootfrog chance (%)" value={inputs.lootfrog_big_pct} onChange={setNum("lootfrog_big_pct")} />
-          <NumberField label="Big lootfrog multiplier (×)" value={inputs.lootfrog_big_mult} onChange={setNum("lootfrog_big_mult")} />
-          <NumberField label="Massive lootfrog chance (%)" value={inputs.lootfrog_massive_pct} onChange={setNum("lootfrog_massive_pct")} />
-          <NumberField label="Massive lootfrog multiplier (×)" value={inputs.lootfrog_massive_mult} onChange={setNum("lootfrog_massive_mult")} />
-          <NumberField label="Lootfrog gems per hour override (0 = calculated)" value={inputs.lootfrog_gems_ph} onChange={setNum("lootfrog_gems_ph")} hint="Applies while Frogger is equipped. Replaces only the Lootfrog row, not Frogger bombs or fuel." />
-        </FieldGrid>
-        <p className="caption">
-          Calculated Lootfrogs: {fmt(result.info.lootfrogCalculated, 1)} gems/h, assuming you collect every Lootfrog. Includes gems and the gem value ObeliskFarm assigns to fuel and skill points.
-          {inputs.black_hole_level === 0 ? " Your imported export has Black Hole level 0, so in game these Lootfrogs are not unlocked yet." : ""}
-        </p>
-      </Section>
-
-      <Section heading="Manual additions">
-        <FieldGrid>
-          <NumberField label="Other gems per hour" value={inputs.extra_gems_ph} onChange={setNum("extra_gems_ph")} />
-        </FieldGrid>
-      </Section>
+      </Accordion>
 
       <footer className="footnote">
         Math comes from ObeliskFarm (arisboeuf.github.io/ObeliskFarm): the Gem EV, Bombs, Lootbug, Drone and Items modules, source as of Dec 12, 2026. Base bomb cooldowns and the drone suit index come from the Idle Obelisk Miner wiki. Save JSON keys follow the game's ExportStats format.

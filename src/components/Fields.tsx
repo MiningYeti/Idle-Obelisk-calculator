@@ -142,7 +142,6 @@ export function Accordion({
   title,
   summary,
   badge,
-  defaultOpen = false,
   children,
 }: {
   title: string;
@@ -152,7 +151,7 @@ export function Accordion({
   children: ReactNode;
 }) {
   return (
-    <details className="accordion" open={defaultOpen}>
+    <details className="accordion">
       <summary>
         <span className="acc-title">{title}</span>
         {summary ? <span className="acc-summary">{summary}</span> : null}

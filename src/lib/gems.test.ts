@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { KEEGAN_DEFAULTS, KEEGAN_IMPORT, KEEGAN_SAVE } from "./exampleSave";
 import { compute, SITE_DEFAULTS } from "./gems";
 import keeganSaveNew from "./keegan_save_new.json";
+import ownerSave from "./owner_save.json";
 import { importSave, parseSaveText } from "./save";
 import { mergeInputs } from "./storage";
 
@@ -74,6 +75,39 @@ describe("10x Bomb Recharge export buff", () => {
   });
 });
 
+describe("owner save regression", () => {
+  const saveText = JSON.stringify(ownerSave);
+
+  it("imports drone states, 10x-corrected recharge, and Gem Bombs near 343.51/hr", () => {
+    const report = importSave(saveText, SITE_DEFAULTS);
+    expect(report.error).toBeUndefined();
+    expect(report.inputs.elixir_on).toBe(true);
+    expect(report.inputs.elixir_fueled).toBe(true);
+    expect(report.inputs.elixir_grade).toBe(25);
+    expect(report.inputs.bomb_bear_fueled).toBe(true);
+    expect(report.inputs.starburst_fueled).toBe(true);
+    expect(report.inputs.frogger_fueled).toBe(false);
+    expect(report.inputs.frogger_on).toBe(false);
+    expect(report.inputs.gem_recharge_s).toBeCloseTo(16.89, 2);
+    expect(report.inputs.lootfrogs_unlocked).toBe(false);
+    expect(compute(report.inputs).sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(343.51, 2);
+  });
+
+  it("with example lootbug buys, total is about 1,350.21/hr", () => {
+    const report = importSave(saveText, SITE_DEFAULTS);
+    const inputs = {
+      ...report.inputs,
+      lootbug_buy_10x: true,
+      lootbug_buy_relic: true,
+      lootbug_buy_arch: true,
+      lootbug_buy_fishing: true,
+    };
+    const result = compute(inputs);
+    expect(result.sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(343.51, 2);
+    expect(result.total).toBeCloseTo(1350.21, 2);
+  });
+});
+
 describe("save import parsing", () => {
   it("reads plain JSON, CSV-quoted JSON, and JSON-in-string", () => {
     const plain = parseSaveText(KEEGAN_SAVE);
@@ -113,5 +147,23 @@ describe("public defaults and persistence merge", () => {
     expect(merged.extra_gems_ph).toBe(9);
     expect(merged.obelisk_level).toBe(40);
     expect(merged.game_speed).toBe(SITE_DEFAULTS.game_speed);
+  });
+
+  it("migrates a partial or stale localStorage payload by filling missing keys from defaults", () => {
+    const merged = mergeInputs(SITE_DEFAULTS, {
+      obelisk_level: 56,
+      elixir_fueled: true,
+      elixir_on: true,
+      bomb_cycle: "sideways",
+      game_speed: "fast",
+      extra_unknown: 1,
+    });
+    expect(merged.obelisk_level).toBe(56);
+    expect(merged.elixir_fueled).toBe(true);
+    expect(merged.elixir_on).toBe(true);
+    expect(merged.bomb_cycle).toBe(SITE_DEFAULTS.bomb_cycle);
+    expect(merged.game_speed).toBe(SITE_DEFAULTS.game_speed);
+    expect(merged.lootbug_buy_10x).toBe(SITE_DEFAULTS.lootbug_buy_10x);
+    expect(merged.frogger_grade).toBe(SITE_DEFAULTS.frogger_grade);
   });
 });

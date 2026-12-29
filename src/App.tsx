@@ -215,6 +215,12 @@ export default function App() {
           <input ref={fileRef} type="file" accept=".json,.txt,application/json,text/plain" onChange={onFile} hidden />
         </div>
         <p className="status">{status}</p>
+        {report && report.missing.length > 0 ? (
+          <div className="callout warning">
+            <strong>Not in the export, so check Your settings</strong>
+            <p className="caption">Lootbug gem buffs you buy are not in the save. Import leaves those toggles as they were. Relic, Archaeology, and Fishing buys change the total a lot.</p>
+          </div>
+        ) : null}
       </Section>
 
       <section className="results-panel">
@@ -256,10 +262,13 @@ export default function App() {
         </button>
       </section>
 
-      <Section heading="Drones" caption="One place to set which drones you are running. Import fills this from the save.">
-        <div className="drone-list">
+      <Accordion
+        title="Drones"
+        summary={droneRows.filter((d) => d.state !== "off").map((d) => d.label + (d.state === "equipped" ? " equipped" : " fueled")).join(", ") || "none running"}
+      >
+        <div className="drone-list compact">
           {droneRows.map((d) => (
-            <div className="drone-row" key={d.key}>
+            <div className="drone-row compact" key={d.key}>
               <div className="drone-name">
                 {d.label}
                 <span className="help" title={d.help}>?</span>
@@ -269,14 +278,15 @@ export default function App() {
                 value={d.state}
                 onChange={d.onState}
                 options={d.mode === "tri"
-                  ? [{ value: "off", label: "Off" }, { value: "equipped", label: "Equipped" }, { value: "fueled", label: "Fueled" }]
-                  : [{ value: "off", label: "Off" }, { value: "fueled", label: "Fueled" }]}
+                  ? [{ value: "off", label: "Off" }, { value: "equipped", label: "Eq" }, { value: "fueled", label: "Fuel" }]
+                  : [{ value: "off", label: "Off" }, { value: "fueled", label: "On" }]}
               />
               <label className="grade">
-                <span>Grade</span>
+                <span>G</span>
                 <input
                   type="text"
                   inputMode="decimal"
+                  aria-label={d.label + " fuel grade"}
                   value={String(d.grade)}
                   onChange={(e) => {
                     const n = Number(e.target.value.replace(",", "."));
@@ -287,7 +297,7 @@ export default function App() {
             </div>
           ))}
         </div>
-      </Section>
+      </Accordion>
 
       <Section heading="Your settings" caption="These are not in the export, or they are play choices. Set them yourself.">
         <ToggleRow>

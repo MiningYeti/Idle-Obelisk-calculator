@@ -184,7 +184,7 @@ describe("export buff auto-detection rules", () => {
     return structuredClone(ownerSave);
   }
 
-  it("sets Chaos 100% when Chaos Totem is banked and leaves inactive Chaos alone", () => {
+  it("sets Chaos 100% when Chaos Totem is banked or inactive", () => {
     const banked = importSave(JSON.stringify(cloneOwner()), { ...SITE_DEFAULTS, chaos_100: false });
     expect(banked.inputs.export_chaos_banked_detected).toBe(true);
     expect(banked.inputs.chaos_100).toBe(true);
@@ -192,7 +192,7 @@ describe("export buff auto-detection rules", () => {
 
     const inactive = cloneOwner();
     inactive.stats.item_uptime_array[9] = -0.2;
-    const inactiveReport = importSave(JSON.stringify(inactive), { ...SITE_DEFAULTS, chaos_100: true });
+    const inactiveReport = importSave(JSON.stringify(inactive), { ...SITE_DEFAULTS, chaos_100: false });
     expect(inactiveReport.inputs.export_chaos_banked_detected).toBe(false);
     expect(inactiveReport.inputs.export_chaos_temp_detected).toBe(false);
     expect(inactiveReport.inputs.chaos_100).toBe(true);
@@ -483,7 +483,7 @@ describe("supply drop and Charge Magnet toggles", () => {
     const report = importSave(JSON.stringify(ownerSave), SITE_DEFAULTS);
     return {
       ...report.inputs,
-      founder_on: true,
+      founder_supply_drop_on: true,
       gem_card: 3, cherry_card: 3, battery_card: 3, d20_card: 3,
       lootbug_buy_10x: true,
       lootbug_buy_relic: true,
@@ -493,11 +493,11 @@ describe("supply drop and Charge Magnet toggles", () => {
   }
 
   it("defaults the row toggles on and keeps them in the settings code", () => {
-    expect(SITE_DEFAULTS.founder_supply_drop_on).toBe(true);
+    expect(SITE_DEFAULTS.founder_supply_drop_on).toBe(false);
     expect(SITE_DEFAULTS.lobster_jackpot_on).toBe(true);
     expect(SITE_DEFAULTS.charge_magnets_on).toBe(true);
     const encoded = JSON.parse(encodeSettings({ ...SITE_DEFAULTS, founder_supply_drop_on: false, lobster_jackpot_on: false, charge_magnets_on: false }));
-    expect(encoded.schemaVersion).toBe(5);
+    expect(encoded.schemaVersion).toBe(6);
     expect(encoded.inputs.founder_supply_drop_on).toBe(false);
     expect(encoded.inputs.lobster_jackpot_on).toBe(false);
     expect(encoded.inputs.charge_magnets_on).toBe(false);
@@ -534,7 +534,9 @@ describe("supply drop and Charge Magnet toggles", () => {
     expect(source(off, "founder")!.perHour).toBe(0);
     expect(source(off, "lobster")!.perHour).toBe(0);
     expect(source(off, "bombs")!.perHour).toBeCloseTo(source(on, "bombs")!.perHour, 6);
-    expect(off.total).toBeCloseTo(on.total - supply - lobster, 6);
+    const magnetsLost = source(on, "magnet")!.perHour - source(off, "magnet")!.perHour;
+    expect(magnetsLost).toBeGreaterThan(0);
+    expect(off.total).toBeCloseTo(on.total - supply - lobster - magnetsLost, 6);
   });
 
   it("turning Buttery Lobster off removes only that row while supply drops stay on", () => {
@@ -565,7 +567,7 @@ describe("gem rows count each source once", () => {
     const report = importSave(JSON.stringify(ownerSave), SITE_DEFAULTS);
     return {
       ...report.inputs,
-      founder_on: true,
+      founder_supply_drop_on: true,
       gem_card: 3, cherry_card: 3, battery_card: 3, d20_card: 3,
       lootbug_buy_10x: true,
       lootbug_buy_relic: true,
@@ -600,7 +602,7 @@ describe("lootbug buy marginal values", () => {
     const report = importSave(JSON.stringify(ownerSave), SITE_DEFAULTS);
     return {
       ...report.inputs,
-      founder_on: true,
+      founder_supply_drop_on: true,
       gem_card: 3, cherry_card: 3, battery_card: 3, d20_card: 3,
       lootbug_buy_10x: true,
       lootbug_buy_relic: true,
@@ -636,6 +638,37 @@ describe("lootbug buy marginal values", () => {
     const encoded = JSON.parse(encodeSettings({ ...SITE_DEFAULTS, lootbug_buy_cherry: true }));
     expect(encoded.inputs.lootbug_buy_cherry).toBe(true);
     expect(restoreSettings(encoded, SITE_DEFAULTS).inputs.lootbug_buy_cherry).toBe(true);
+  });
+
+  it("merges old Founder and supply-drop flags into one supply-drop value", () => {
+    const bothOn = migrateStoredInputs({ ...SITE_DEFAULTS, founder_on: true, founder_supply_drop_on: true }, 5, { founder_on: true, founder_supply_drop_on: true });
+    expect(bothOn.inputs.founder_supply_drop_on).toBe(true);
+    const founderOff = migrateStoredInputs({ ...SITE_DEFAULTS, founder_on: false, founder_supply_drop_on: true }, 5, { founder_on: false, founder_supply_drop_on: true });
+    expect(founderOff.inputs.founder_supply_drop_on).toBe(false);
+    const supplyOff = migrateStoredInputs({ ...SITE_DEFAULTS, founder_on: true, founder_supply_drop_on: false }, 5, { founder_on: true, founder_supply_drop_on: false });
+    expect(supplyOff.inputs.founder_supply_drop_on).toBe(false);
+    const oldCode = restoreSettings({ iomGemsSettings: 1, schemaVersion: 5, inputs: { ...SITE_DEFAULTS, founder_on: true, founder_supply_drop_on: true } }, SITE_DEFAULTS);
+    expect(oldCode.inputs.founder_supply_drop_on).toBe(true);
+    const encoded = JSON.parse(encodeSettings({ ...SITE_DEFAULTS, founder_supply_drop_on: true }));
+    expect(encoded.inputs.founder_supply_drop_on).toBe(true);
+    expect(encoded.inputs.founder_on).toBe(true);
+  });
+
+  it("keeps Count Founder Bomb independent of the supply-drop checkbox", () => {
+    const report = importSave(JSON.stringify(ownerSave), SITE_DEFAULTS);
+    const base = { ...report.inputs, founder_supply_drop_on: false, founder_bomb: true };
+    const withBomb = compute(base);
+    const withoutBomb = compute({ ...base, founder_bomb: false });
+    expect(withBomb.info.totalBombTypes).toBe(withoutBomb.info.totalBombTypes + 1);
+    expect(source(withBomb, "founder")!.perHour).toBe(0);
+  });
+
+  it("defaults Chaos 100% on when the stored value is unknown", () => {
+    expect(SITE_DEFAULTS.chaos_100).toBe(true);
+    const unknown = migrateStoredInputs({ ...SITE_DEFAULTS, chaos_100: false }, 5, { founder_on: false });
+    expect(unknown.inputs.chaos_100).toBe(true);
+    const keptOff = migrateStoredInputs({ ...SITE_DEFAULTS, chaos_100: false }, 5, { chaos_100: false });
+    expect(keptOff.inputs.chaos_100).toBe(false);
   });
 
   it("migrates older saves so the cherry buy starts off", () => {

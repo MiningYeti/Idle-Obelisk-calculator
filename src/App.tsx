@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent } from "react";
-import { Accordion, CompactNumber, CompactSelect, FieldGrid, Help, NumberField, Section, Segmented, Select, Toggle, ToggleRow } from "./components/Fields";
+import { Accordion, CompactNumber, FieldGrid, Help, NumberField, Section, Segmented, Select, Toggle, ToggleRow } from "./components/Fields";
 import { KEEGAN_DEFAULTS, KEEGAN_SAVE } from "./lib/exampleSave";
 import { fmt } from "./lib/format";
 import { bombBearSpawnMult, compute, effectiveLootbugSpawnRate, SITE_DEFAULTS, type Inputs } from "./lib/gems";
@@ -313,7 +313,6 @@ export default function App() {
 
       <Section heading="Your settings" caption="These are not in the export, or they are play choices. Set them yourself.">
         <div className="toggle-stack">
-          <Toggle label="Founder" value={inputs.founder_on} onChange={setBool("founder_on")} />
           <Toggle label="Founder supply drop" value={inputs.founder_supply_drop_on} onChange={setBool("founder_supply_drop_on")} hint="Turn off if you cannot collect supply drops while offline. This also removes the Buttery Lobster jackpot." />
           <Toggle
             label="Buttery Lobster jackpot (from supply drops)"
@@ -323,32 +322,27 @@ export default function App() {
             nested
             hint="1/1500 supply-drop jackpot fills the freebie bank. Unavailable while supply drops are off."
           />
+          <div className="founder-vip">
+            <CompactNumber label="VIP level" value={inputs.vip_level} onChange={setNum("vip_level")} disabled={!inputs.founder_supply_drop_on} hint="1–12. Not in the export. Used by supply drops." />
+          </div>
         </div>
         <ToggleRow>
           <Toggle label="W3 floor debuff" value={inputs.w3_debuff} onChange={setBool("w3_debuff")} hint="−30% game speed on some World 3 floors." />
           <Toggle label="Skill shards" value={inputs.skill_shards_on} onChange={setBool("skill_shards_on")} hint="Counts skill shards at 12.5 gems each." />
           <Toggle label="Include lootbugs" value={inputs.lootbug_on} onChange={setBool("lootbug_on")} />
-          <Toggle label="Chaos 100% uptime" value={inputs.chaos_100} onChange={setBool("chaos_100")} hint="Turn on if your recharge times already include Chaos Totem." />
           <Toggle label="Charge Magnets" value={inputs.charge_magnets_on} onChange={setBool("charge_magnets_on")} hint="Turn off to leave Charge Magnet gems from item chests out of the total." />
           <Toggle label="Count Founder Bomb" value={inputs.founder_bomb} onChange={setBool("founder_bomb")} />
         </ToggleRow>
         <div className="settings-groups">
-          <div className="settings-col">
-            <div className="settings-group">
-              <h3>Founder</h3>
-              <CompactNumber label="VIP level" value={inputs.vip_level} onChange={setNum("vip_level")} hint="1–12. Not in the export." />
-            </div>
-            <div className="settings-group">
-              <h3>Chaos</h3>
-              <CompactNumber label="Obtain %" value={inputs.chaos_obtain_pct} onChange={setNum("chaos_obtain_pct")} />
-              <CompactNumber label="Duration min" value={inputs.chaos_duration_min} onChange={setNum("chaos_duration_min")} />
-            </div>
-          </div>
-          <div className="settings-group">
+          <div className="settings-group bombs-group">
             <h3>Bombs</h3>
-            <CompactSelect label="Bomb cycle" value={inputs.bomb_cycle} onChange={(v: string) => setInputs((s) => ({ ...s, bomb_cycle: v }))}
-              hint="Early: Cherry → Battery → D20 → Gem. Late: Cherry → Gem → Battery → D20."
-              options={[{ value: "early", label: "Early" }, { value: "late", label: "Late" }]} />
+            <label className="cycle-row">
+              <span className="compact-label">Bomb cycle</span>
+              <select className="cycle-select" value={inputs.bomb_cycle} onChange={(e) => setInputs((s) => ({ ...s, bomb_cycle: e.target.value }))}>
+                <option value="early">Early: Cherry → Battery → D20 → Gem</option>
+                <option value="late">Late: Cherry → Gem → Battery → D20</option>
+              </select>
+            </label>
             <CompactNumber label="Gem chance %" value={inputs.gem_bomb_pct} onChange={setNum("gem_bomb_pct")} hint="Not in the export. Base 3%." />
             <CompactNumber label="D20 refill %" value={inputs.d20_refill_pct} onChange={setNum("d20_refill_pct")} hint="Not in the export. Base 5%." />
             <div className="card-picks">
@@ -436,10 +430,6 @@ export default function App() {
           <FieldGrid>
             <NumberField label="Free bomb (%)" value={inputs.free_bomb_pct} onChange={setNum("free_bomb_pct")} />
             <NumberField label="Cherry 3× (%)" value={inputs.cherry3x_pct} onChange={setNum("cherry3x_pct")} />
-            <NumberField label="Gem recharge (s)" value={inputs.gem_recharge_s} onChange={setNum("gem_recharge_s")} hint="Before game speed and without Chaos Totem." />
-            <NumberField label="Cherry recharge (s)" value={inputs.cherry_recharge_s} onChange={setNum("cherry_recharge_s")} />
-            <NumberField label="Battery recharge (s)" value={inputs.battery_recharge_s} onChange={setNum("battery_recharge_s")} />
-            <NumberField label="D20 recharge (s)" value={inputs.d20_recharge_s} onChange={setNum("d20_recharge_s")} />
             <NumberField label="D20 charges" value={inputs.d20_charges} onChange={setNum("d20_charges")} />
           </FieldGrid>
           <ToggleRow>
@@ -560,6 +550,13 @@ export default function App() {
         <section className="card debug-panel">
           <h2>Debug</h2>
           <p className="caption">Temporary export buffs are detected automatically. Use these switches only if the import guessed wrong.</p>
+          <div className="settings-group tight">
+            <CompactNumber label="Chaos obtain %" value={inputs.chaos_obtain_pct} onChange={setNum("chaos_obtain_pct")} />
+            <CompactNumber label="Chaos duration min" value={inputs.chaos_duration_min} onChange={setNum("chaos_duration_min")} />
+          </div>
+          <ToggleRow>
+            <Toggle label="Chaos 100% uptime" value={inputs.chaos_100} onChange={setBool("chaos_100")} hint="On when recharge times already include Chaos Totem. Import sets this automatically." />
+          </ToggleRow>
           {inputs.bomb_recharge_export_speed > 0 || inputs.game_speed_export > 0 ? (
             <>
               <p className="caption">
@@ -581,7 +578,6 @@ export default function App() {
                 <Toggle label="10x Bomb Recharge buff active in this export" value={inputs.export_10x_buff} onChange={setExportBuff("export_10x_buff")} hint="Divides the exported bomb recharge speed by 10." />
                 <Toggle label="Ice Cream active in this export" value={inputs.export_ice_cream_buff} onChange={setExportBuff("export_ice_cream_buff")} hint="Divides the exported bomb recharge speed by 2.5." />
                 <Toggle label="Temporary Chaos Totem in this export" value={inputs.export_chaos_temp_buff} onChange={setExportBuff("export_chaos_temp_buff")} hint="Divides the exported bomb recharge speed by 2." />
-                <Toggle label="Chaos 100% uptime from banked Chaos Totem" value={inputs.chaos_100} onChange={setBool("chaos_100")} hint="Turn on when recharge times already include Chaos Totem." />
                 <Toggle label="Temporary Blue Cow in this export" value={inputs.export_blue_cow_buff} onChange={setExportBuff("export_blue_cow_buff")} hint="Divides the exported game speed by 2." />
                 <Toggle label="Temporary Lootbug Lantern in this export" value={inputs.export_lantern_buff} onChange={setExportBuff("export_lantern_buff")} hint="Divides the exported lootbug spawn rate by 3." />
               </ToggleRow>

@@ -4,7 +4,8 @@ import { BOOST_BY_ID, BOOSTS, boostActive, boostChipsByRow, droneBoostId, type B
 import { KEEGAN_DEFAULTS, KEEGAN_SAVE } from "./lib/exampleSave";
 import { fmt } from "./lib/format";
 import { bombBearSpawnMult, compute, effectiveLootbugSpawnRate, SITE_DEFAULTS, type Inputs } from "./lib/gems";
-import { encodeSettings, importSave, isSettingsCode, type ImportReport } from "./lib/save";
+import { checkAgainstGameRows } from "./lib/checkPanel";
+import { detectedExportBuffSummary, encodeSettings, importSave, isSettingsCode, type ImportReport } from "./lib/save";
 import { applyExportCorrections, loadStored, saveStored } from "./lib/storage";
 
 type NumKey = { [K in keyof Inputs]: Inputs[K] extends number ? K : never }[keyof Inputs];
@@ -74,11 +75,14 @@ export default function App() {
         : "Paste your ExportStats JSON, upload a file, or load the example save.",
   );
   const [showAllRows, setShowAllRows] = useState(false);
+  const [checkOpen, setCheckOpen] = useState(Boolean(stored));
   const [debugOpen, setDebugOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const settingsRef = useRef<HTMLTextAreaElement>(null);
   const [copyStatus, setCopyStatus] = useState<string>("");
   const settingsCode = useMemo(() => encodeSettings(inputs), [inputs]);
+  const exportBuffSummary = useMemo(() => detectedExportBuffSummary(inputs), [inputs]);
+  const checkRows = useMemo(() => checkAgainstGameRows(inputs), [inputs]);
 
   useEffect(() => {
     saveStored(inputs, report?.version, report ? { found: report.found, missing: report.missing, notes: report.notes, version: report.version } : null);
@@ -105,6 +109,7 @@ export default function App() {
     }
     setReport(rep);
     setImported(true);
+    setCheckOpen(true);
     setStatus("Imported" + (rep.version ? " game " + rep.version : "") + ". " + rep.found.length + " stats read. Check Your settings for anything the export does not include.");
   };
 
@@ -148,6 +153,7 @@ export default function App() {
     setBaseline(report.inputs);
     setReport(report);
     setImported(true);
+    setCheckOpen(true);
     setPaste(KEEGAN_SAVE);
     setStatus("Loaded MiningYeti's example save through the same import as a pasted export, with lootbug buys for 10× Bomb Recharge, Relic Chest, Archaeology, and Fishing Ticks.");
   };
@@ -228,6 +234,8 @@ export default function App() {
           <button type="button" className="btn quiet" onClick={resetDefaults}>Reset</button>
           <input ref={fileRef} type="file" accept=".json,.txt,application/json,text/plain" onChange={onFile} hidden />
         </div>
+        <p className="caption import-note">Temporary buffs active when you exported (10x Bomb Recharge, Ice Cream, short Chaos Totem, Blue Cow, Lootbug Lantern) are detected automatically and removed from your stats.</p>
+        {exportBuffSummary ? <p className="status import-detected">{exportBuffSummary}</p> : null}
         <p className="status">{status}</p>
         {report && report.missing.length > 0 ? (
           <div className="callout warning">
@@ -288,6 +296,27 @@ export default function App() {
           {showAllRows ? "Hide zero rows" : "Show all sources"}
         </button>
       </section>
+
+      <details
+        className="accordion check-panel"
+        open={checkOpen}
+        onToggle={(event) => setCheckOpen(event.currentTarget.open)}
+      >
+        <summary>
+          <span className="acc-title">Check against your game</span>
+          <span className="acc-summary">Stats page values from this save</span>
+        </summary>
+        <div className="acc-body">
+          <dl className="check-list">
+            {checkRows.map((row) => (
+              <div className="check-row" key={row.label}>
+                <dt>{row.label}</dt>
+                <dd>{row.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </details>
 
       <Accordion
         title="Drones"

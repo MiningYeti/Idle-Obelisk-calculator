@@ -22,6 +22,26 @@ export function parseSaveText(text: string): { data?: any; error?: string } {
   return { error: "That doesn't look like valid JSON. Paste the full ExportStats text from the game." };
 }
 
+function formatBuffLeft(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  if (hours > 0) return `${hours}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  return `${minutes}:${String(secs).padStart(2, "0")}`;
+}
+
+export function detectedExportBuffSummary(inputs: Inputs): string {
+  const bits: string[] = [];
+  if (inputs.export_10x_detected) bits.push(`10x Bomb Recharge (${formatBuffLeft(inputs.export_uptime_10x)} left)`);
+  if (inputs.export_ice_cream_detected) bits.push(`Ice Cream (${formatBuffLeft(inputs.export_uptime_ice_cream)} left)`);
+  if (inputs.export_chaos_temp_detected) bits.push(`short Chaos Totem (${formatBuffLeft(inputs.export_uptime_chaos)} left)`);
+  if (inputs.export_blue_cow_detected) bits.push(`Blue Cow (${formatBuffLeft(inputs.export_uptime_blue_cow)} left)`);
+  if (inputs.export_lantern_detected) bits.push(`Lootbug Lantern (${formatBuffLeft(inputs.export_uptime_lantern)} left)`);
+  if (bits.length === 0) return "";
+  return `Detected at export: ${bits.join(", ")}, removed.`;
+}
+
 export function encodeSettings(inputs: Inputs): string {
   const normalized: Inputs = {
     ...inputs,

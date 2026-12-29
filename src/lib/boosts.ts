@@ -36,7 +36,7 @@ export const BOOSTS: BoostDef[] = [
   { id: "cards", label: "Recharge cards", color: "#7aa7ff", ink: "#0c1830" },
   { id: "founder", label: "Founder supply drop", color: "#f0a0c0", ink: "#2a1018" },
   { id: "frogger", label: "Frogger", color: "#b6e36a", ink: "#162408" },
-  { id: "starburst", label: "Starburst", color: "#ff8f70", ink: "#2a120c" },
+  { id: "starburst", label: "Starburst", color: "#ff1744", ink: "#2a0810" },
   { id: "chain", label: "Chain Bomber", color: "#9ad0c8", ink: "#102422" },
   { id: "void", label: "Void", color: "#b9a6e8", ink: "#1a1428" },
   { id: "veinseeker", label: "Veinseeker", color: "#e0b48a", ink: "#2a1c10" },

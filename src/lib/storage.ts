@@ -1,7 +1,7 @@
 import { bombBearSpawnMult, SITE_DEFAULTS, type Inputs } from "./gems";
 
 export const STORE_KEY = "iom-gems-calculator:v1";
-export const STORE_SCHEMA = 4;
+export const STORE_SCHEMA = 5;
 
 export type StoredReport = { found: string[]; missing: string[]; notes: string[]; version?: string };
 export type Stored = { inputs: Inputs; savedAt?: string; version?: string; report?: StoredReport | null; migrated?: boolean; schemaVersion?: number };
@@ -110,11 +110,19 @@ export function migrateRowToggles(inputs: Inputs, schemaVersion: number, raw?: u
   };
 }
 
+export function migrateCherryBuy(inputs: Inputs, schemaVersion: number, raw?: unknown): { inputs: Inputs; migrated: boolean } {
+  if (schemaVersion >= 5) return { inputs, migrated: false };
+  const values = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+  const cherry = typeof values.lootbug_buy_cherry === "boolean" ? values.lootbug_buy_cherry : false;
+  return { inputs: { ...inputs, lootbug_buy_cherry: cherry }, migrated: inputs.lootbug_buy_cherry !== cherry };
+}
+
 export function migrateStoredInputs(inputs: Inputs, schemaVersion: number, raw?: unknown): { inputs: Inputs; migrated: boolean } {
   const recharge = migrateBombRecharge(inputs, schemaVersion);
   const bear = migrateBearSpawnBase(recharge.inputs, schemaVersion);
   const rows = migrateRowToggles(bear.inputs, schemaVersion, raw);
-  return { inputs: rows.inputs, migrated: recharge.migrated || bear.migrated || rows.migrated };
+  const cherry = migrateCherryBuy(rows.inputs, schemaVersion, raw);
+  return { inputs: cherry.inputs, migrated: recharge.migrated || bear.migrated || rows.migrated || cherry.migrated };
 }
 
 export function migrateBombRecharge(inputs: Inputs, schemaVersion: number): { inputs: Inputs; migrated: boolean } {

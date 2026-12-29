@@ -311,7 +311,7 @@ export type Inputs = {
   bomb_cycle: string; founder_bomb: boolean; veinmorph_bomb: boolean; megabomb: boolean; chaos_100: boolean;
   items_per_chest: number; chaos_obtain_pct: number; chaos_duration_min: number;
   lootbug_on: boolean; lootbug_spawn_rate: number; lootbug_triple_pct: number; lootbug_golden_pct: number;
-  lootbug_loot_mult: number; lootbug_cost_reduction: number; lootbug_buy_10x: boolean; lootbug_buy_chests: boolean; lootbug_buy_relic: boolean; lootbug_buy_arch: boolean; lootbug_buy_fishing: boolean; lootbug_caught_ph: number;
+  lootbug_loot_mult: number; lootbug_cost_reduction: number; lootbug_buy_10x: boolean; lootbug_buy_chests: boolean; lootbug_buy_cherry: boolean; lootbug_buy_relic: boolean; lootbug_buy_arch: boolean; lootbug_buy_fishing: boolean; lootbug_caught_ph: number;
   bomb_bear_fueled: boolean; bear_grade: number;
   elixir_on: boolean; elixir_fueled: boolean; elixir_grade: number; elixir_suit: number; fishing_unlocked: boolean;
   elixir_crit_chance: number; elixir_crit_mult: number;
@@ -349,7 +349,7 @@ export const SITE_DEFAULTS: Inputs = {
   bomb_cycle: "early", founder_bomb: true, veinmorph_bomb: true, megabomb: false, chaos_100: false,
   items_per_chest: 1, chaos_obtain_pct: 4.6, chaos_duration_min: 2.5,
   lootbug_on: true, lootbug_spawn_rate: 1, lootbug_triple_pct: 0, lootbug_golden_pct: 0,
-  lootbug_loot_mult: 1, lootbug_cost_reduction: 0, lootbug_buy_10x: true, lootbug_buy_chests: false, lootbug_buy_relic: false, lootbug_buy_arch: false, lootbug_buy_fishing: false, lootbug_caught_ph: 0,
+  lootbug_loot_mult: 1, lootbug_cost_reduction: 0, lootbug_buy_10x: true, lootbug_buy_chests: false, lootbug_buy_cherry: false, lootbug_buy_relic: false, lootbug_buy_arch: false, lootbug_buy_fishing: false, lootbug_caught_ph: 0,
   bomb_bear_fueled: false, bear_grade: 0,
   elixir_on: false, elixir_fueled: false, elixir_grade: 0, elixir_suit: 0, fishing_unlocked: true,
   elixir_crit_chance: 0, elixir_crit_mult: 3,
@@ -365,9 +365,9 @@ export const SITE_DEFAULTS: Inputs = {
 
 // Lootbug buff tables (lib/lootbug/constants.ts)
 const FREE_W = { gems2: 30, chest1: 35, total: 30 + 35 + 5 + 20 + 15 + 20 + 15 + 16 + 20 };
-const GEM_W = { chest3: 18, bomb10x: 8, relic: 10, arch: 10, fishing: 10, total: 18 + 10 + 20 + 24 + 20 + 24 + 8 + 16 + 20 + 10 + 10 };
+const GEM_W = { chest3: 18, cherry: 20, bomb10x: 8, relic: 10, arch: 10, fishing: 10, total: 18 + 10 + 20 + 24 + 20 + 24 + 8 + 16 + 20 + 10 + 10 };
 // Gem buff base costs (lib/lootbug/constants.ts, matches wiki): cost paid = max(0, cost - cost reduction), free on golden lootbugs.
-const GEM_COST = { relic: 15, arch: 25, fishing: 35 };
+const GEM_COST = { relic: 15, arch: 25, fishing: 35, cherry: 15, chests: 15, bomb10x: 15 };
 
 export type DroneFuel = { key: string; label: string; base: number; per: number; grade: keyof Inputs; on: keyof Inputs };
 export const DRONE_FUELS: DroneFuel[] = [
@@ -483,9 +483,19 @@ function calculateFrogger(s: Inputs, p: P, gsTime: number) {
 }
 
 export type Source = { key: string; label: string; perHour: number; note?: string };
-export type Result = { sources: Source[]; total: number; info: Record<string, number> };
+export type BuyKey = "lootbug_buy_cherry" | "lootbug_buy_chests" | "lootbug_buy_10x" | "lootbug_buy_relic" | "lootbug_buy_arch" | "lootbug_buy_fishing";
+export type BuyOffer = {
+  key: BuyKey;
+  label: string;
+  gemValued: boolean;
+  buysPerHour: number;
+  costPerHour: number;
+  returnPerHour: number;
+  netPerHour: number;
+};
+export type Result = { sources: Source[]; total: number; info: Record<string, number>; buys: BuyOffer[] };
 
-export function compute(s: Inputs): Result {
+function computeCore(s: Inputs): Omit<Result, "buys"> {
   const p = buildParams(s);
   const gsTime = getEffectiveGameSpeedMultiplierForTime(p);
   const gsPlain = getGameSpeedMultiplier(p);
@@ -530,8 +540,10 @@ export function compute(s: Inputs): Result {
   const lbChests = lootbugsPerHour * (FREE_W.chest1 / FREE_W.total) * lm
     + (s.lootbug_buy_chests ? lootbugsPerHour * (GEM_W.chest3 / GEM_W.total) * 3 * lm : 0);
   let lbCost = 0;
-  if (s.lootbug_buy_10x) lbCost += lootbugsPerHour * (GEM_W.bomb10x / GEM_W.total) * Math.max(0, 15 - s.lootbug_cost_reduction) * (1 - golden);
-  if (s.lootbug_buy_chests) lbCost += lootbugsPerHour * (GEM_W.chest3 / GEM_W.total) * Math.max(0, 15 - s.lootbug_cost_reduction) * (1 - golden);
+  if (s.lootbug_buy_10x) lbCost += lootbugsPerHour * (GEM_W.bomb10x / GEM_W.total) * Math.max(0, GEM_COST.bomb10x - s.lootbug_cost_reduction) * (1 - golden);
+  if (s.lootbug_buy_chests) lbCost += lootbugsPerHour * (GEM_W.chest3 / GEM_W.total) * Math.max(0, GEM_COST.chests - s.lootbug_cost_reduction) * (1 - golden);
+  const cherryCost = s.lootbug_buy_cherry ? lootbugsPerHour * (GEM_W.cherry / GEM_W.total) * Math.max(0, GEM_COST.cherry - s.lootbug_cost_reduction) * (1 - golden) : 0;
+  lbCost += cherryCost;
   // Non-gem gem buffs Keegan buys: only their gem cost is counted (ObeliskFarm assigns them no gem value).
   const lbPaid = (1 - golden);
   const relicCost = s.lootbug_buy_relic ? lootbugsPerHour * (GEM_W.relic / GEM_W.total) * Math.max(0, GEM_COST.relic - s.lootbug_cost_reduction) * lbPaid : 0;
@@ -559,10 +571,15 @@ export function compute(s: Inputs): Result {
   }
   p.chaos_totem_uptime = uptime;
 
-  const bomb = calculateGemBombGemsPerHour(p);
+  const bombBase = calculateGemBombGemsPerHour(p);
+  // Golden lootbugs grant +100 Cherry Charges even when the gem buff is not bought.
+  const cherryRate = s.lootbug_buy_cherry ? 1 : golden;
+  const cherryCharges = lootbugsPerHour * (GEM_W.cherry / GEM_W.total) * cherryRate * 100 * lm;
+  const cherryGems = calculateCherryChargesGemsPerHour(p, cherryCharges);
+  const bomb = bombBase + cherryGems;
   const chaosImpact = s.chaos_100
-    ? Math.max(0, bomb - calculateGemBombGemsPerHour({ ...p, gem_bomb_recharge_seconds: p.gem_bomb_recharge_seconds * 2, cherry_bomb_recharge_seconds: p.cherry_bomb_recharge_seconds * 2, battery_bomb_recharge_seconds: p.battery_bomb_recharge_seconds * 2, d20_bomb_recharge_seconds: p.d20_bomb_recharge_seconds * 2 }))
-    : bomb - calculateGemBombGemsPerHour({ ...p, chaos_totem_uptime: 0 });
+    ? Math.max(0, bombBase - calculateGemBombGemsPerHour({ ...p, gem_bomb_recharge_seconds: p.gem_bomb_recharge_seconds * 2, cherry_bomb_recharge_seconds: p.cherry_bomb_recharge_seconds * 2, battery_bomb_recharge_seconds: p.battery_bomb_recharge_seconds * 2, d20_bomb_recharge_seconds: p.d20_bomb_recharge_seconds * 2 }))
+    : bombBase - calculateGemBombGemsPerHour({ ...p, chaos_totem_uptime: 0 });
   const valuePerMagnet = calculateChargeMagnetGemsPerHour(p, 20);
   // Item-chest Charge Magnets are counted in the Charge Magnets row, and Chaos Totem
   // value is already inside Gem Bombs. Do not also pay those out through gift EV.
@@ -578,7 +595,7 @@ export function compute(s: Inputs): Result {
   const founderGems = s.founder_supply_drop_on ? calculateFounderGemsPerHour(p) : 0;
   const chargeMagnet = s.charge_magnets_on ? chests * itemsPerChest * 0.026 * valuePerMagnet : 0;
   const lbChestEv = lbChests * itemsPerChest * 0.026 * valuePerMagnet;
-  const bomb10xImpact = bomb - calculateGemBombGemsPerHour({ ...p, bomb_recharge_10x_min_per_hour: 0 });
+  const bomb10xImpact = bombBase - calculateGemBombGemsPerHour({ ...p, bomb_recharge_10x_min_per_hour: 0 });
   const lb10xEv = total10x > 0 ? bomb10xImpact * (lb10xCounted / total10x) : 0;
   // 10x boost stays in Gem Bombs. Lootbug chest magnets stay in Charge Magnets.
   const lbNet = lbGems - lbCost;
@@ -614,6 +631,56 @@ export function compute(s: Inputs): Result {
       totalBombTypes: p.total_bomb_types, lbGems, lbCost, lbChestEv, lb10xEv, chaosImpact, relicCost, archCost, fishingCost,
       froggerFuel, lootfrogsPerHour: frogger.frogsPerHour, lootfrogEvPerFrog: frogger.evPerFrog,
       lootfrogCalculated: frogger.calculated, froggerBombsPerHour: frogger.bombsPerHour, lootfrogSpawnPct: frogger.spawnPct,
+      cherryGems, cherryCost,
     },
   };
+}
+
+function buyCostPerHour(s: Inputs, key: BuyKey, lootbugsPerHour: number, golden: number): number {
+  const paid = lootbugsPerHour * (1 - golden);
+  if (key === "lootbug_buy_cherry") return paid * (GEM_W.cherry / GEM_W.total) * Math.max(0, GEM_COST.cherry - s.lootbug_cost_reduction);
+  if (key === "lootbug_buy_chests") return paid * (GEM_W.chest3 / GEM_W.total) * Math.max(0, GEM_COST.chests - s.lootbug_cost_reduction);
+  if (key === "lootbug_buy_10x") return paid * (GEM_W.bomb10x / GEM_W.total) * Math.max(0, GEM_COST.bomb10x - s.lootbug_cost_reduction);
+  if (key === "lootbug_buy_relic") return paid * (GEM_W.relic / GEM_W.total) * Math.max(0, GEM_COST.relic - s.lootbug_cost_reduction);
+  if (key === "lootbug_buy_arch") return paid * (GEM_W.arch / GEM_W.total) * Math.max(0, GEM_COST.arch - s.lootbug_cost_reduction);
+  return paid * (GEM_W.fishing / GEM_W.total) * Math.max(0, GEM_COST.fishing - s.lootbug_cost_reduction);
+}
+
+function buyWeight(key: BuyKey): number {
+  if (key === "lootbug_buy_cherry") return GEM_W.cherry;
+  if (key === "lootbug_buy_chests") return GEM_W.chest3;
+  if (key === "lootbug_buy_10x") return GEM_W.bomb10x;
+  if (key === "lootbug_buy_relic") return GEM_W.relic;
+  if (key === "lootbug_buy_arch") return GEM_W.arch;
+  return GEM_W.fishing;
+}
+
+export function compute(s: Inputs): Result {
+  const base = computeCore(s);
+  const golden = Math.max(0, Math.min(1, s.lootbug_golden_pct / 100));
+  const lootbugsPerHour = base.info.lootbugsPerHour;
+  const offers: Array<[BuyKey, string, boolean]> = [
+    ["lootbug_buy_cherry", "+100 Cherry Charges", true],
+    ["lootbug_buy_chests", "+3 Item Chests", true],
+    ["lootbug_buy_10x", "10× Bomb Recharge", true],
+    ["lootbug_buy_relic", "Relic Chest", false],
+    ["lootbug_buy_arch", "Archaeology", false],
+    ["lootbug_buy_fishing", "Fishing Ticks", false],
+  ];
+  const buys = offers.map(([key, label, gemValued]) => {
+    const costPerHour = buyCostPerHour(s, key, lootbugsPerHour, golden);
+    const on = computeCore({ ...s, [key]: true });
+    const off = computeCore({ ...s, [key]: false });
+    const returnPerHour = gemValued ? (on.total - off.total) + costPerHour : 0;
+    return {
+      key,
+      label,
+      gemValued,
+      buysPerHour: lootbugsPerHour * (buyWeight(key) / GEM_W.total),
+      costPerHour,
+      returnPerHour,
+      netPerHour: returnPerHour - costPerHour,
+    };
+  });
+  return { ...base, buys };
 }

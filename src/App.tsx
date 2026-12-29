@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent } from "react";
-import { Accordion, FieldGrid, Help, NumberField, Section, Segmented, Select, Toggle, ToggleRow } from "./components/Fields";
+import { Accordion, CompactNumber, CompactSelect, FieldGrid, Help, NumberField, Section, Segmented, Select, Toggle, ToggleRow } from "./components/Fields";
 import { KEEGAN_DEFAULTS, KEEGAN_IMPORT, KEEGAN_SAVE } from "./lib/exampleSave";
 import { fmt } from "./lib/format";
 import { bombBearSpawnMult, compute, effectiveLootbugSpawnRate, SITE_DEFAULTS, type Inputs } from "./lib/gems";
@@ -326,30 +326,77 @@ export default function App() {
           <Toggle label="Charge Magnets" value={inputs.charge_magnets_on} onChange={setBool("charge_magnets_on")} hint="Turn off to leave Charge Magnet gems from item chests out of the total." />
           <Toggle label="Count Founder Bomb" value={inputs.founder_bomb} onChange={setBool("founder_bomb")} />
         </ToggleRow>
-        <FieldGrid>
-          <NumberField label="VIP Lounge level" value={inputs.vip_level} onChange={setNum("vip_level")} hint="1–12. Not in the export." />
-          <NumberField label="Skill shard chance (%)" value={inputs.skill_shard_pct} onChange={setNum("skill_shard_pct")} hint="Not in the export. Site default 12%." />
-          <NumberField label="Gem Bomb gem chance (%)" value={inputs.gem_bomb_pct} onChange={setNum("gem_bomb_pct")} hint="Not in the export. Base 3%." />
-          <NumberField label="D20 refill chance (%)" value={inputs.d20_refill_pct} onChange={setNum("d20_refill_pct")} hint="Not in the export. Base 5%." />
-          <Select label="Bomb cycle" value={inputs.bomb_cycle} onChange={(v: string) => setInputs((s) => ({ ...s, bomb_cycle: v }))}
-            options={[{ value: "early", label: "Early: Cherry → Battery → D20 → Gem" }, { value: "late", label: "Late: Cherry → Gem → Battery → D20" }]} />
-          {([["gem_card", "Gem card"], ["cherry_card", "Cherry card"], ["battery_card", "Battery card"], ["d20_card", "D20 card"]] as Array<[NumKey, string]>).map(([k, label]) => (
-            <Select key={k} label={label} value={String(inputs[k])} onChange={(v: string) => setInputs((s) => ({ ...s, [k]: Number(v) }))}
-              options={[{ value: "0", label: "None" }, { value: "1", label: "Card ×1.5" }, { value: "2", label: "Gilded ×2" }, { value: "3", label: "Polychrome ×3" }]} />
+        <div className="settings-groups">
+          <div className="settings-group">
+            <h3>Founder</h3>
+            <CompactNumber label="VIP level" value={inputs.vip_level} onChange={setNum("vip_level")} hint="1–12. Not in the export." />
+          </div>
+          <div className="settings-group">
+            <h3>Bombs</h3>
+            <CompactSelect label="Bomb cycle" value={inputs.bomb_cycle} onChange={(v: string) => setInputs((s) => ({ ...s, bomb_cycle: v }))}
+              hint="Early: Cherry → Battery → D20 → Gem. Late: Cherry → Gem → Battery → D20."
+              options={[{ value: "early", label: "Early" }, { value: "late", label: "Late" }]} />
+            <CompactNumber label="Gem chance %" value={inputs.gem_bomb_pct} onChange={setNum("gem_bomb_pct")} hint="Not in the export. Base 3%." />
+            <CompactNumber label="D20 refill %" value={inputs.d20_refill_pct} onChange={setNum("d20_refill_pct")} hint="Not in the export. Base 5%." />
+            <div className="card-picks">
+              {([["gem_card", "Gem"], ["cherry_card", "Cherry"], ["battery_card", "Battery"], ["d20_card", "D20"]] as Array<[NumKey, string]>).map(([k, label]) => (
+                <label key={k} className="card-pick">
+                  <span>{label}</span>
+                  <select value={String(inputs[k])} onChange={(e) => setInputs((s) => ({ ...s, [k]: Number(e.target.value) }))}>
+                    <option value="0">None</option>
+                    <option value="1">Standard</option>
+                    <option value="2">Gilded</option>
+                    <option value="3">Polychrome</option>
+                  </select>
+                </label>
+              ))}
+            </div>
+          </div>
+          <div className="settings-group">
+            <h3>Chaos</h3>
+            <CompactNumber label="Obtain %" value={inputs.chaos_obtain_pct} onChange={setNum("chaos_obtain_pct")} />
+            <CompactNumber label="Duration min" value={inputs.chaos_duration_min} onChange={setNum("chaos_duration_min")} />
+          </div>
+        </div>
+        <Accordion title="Overrides" summary="Caught lootbugs, other gems, Lootfrog override">
+          <div className="settings-group tight">
+            <CompactNumber label="Caught lootbugs/hr" value={inputs.lootbug_caught_ph ?? 0} onChange={setNum("lootbug_caught_ph")} hint="0 uses the calculated catch rate." />
+            <CompactNumber label="Other gems/hr" value={inputs.extra_gems_ph} onChange={setNum("extra_gems_ph")} />
+            <CompactNumber label="Lootfrog override" value={inputs.lootfrog_gems_ph} onChange={setNum("lootfrog_gems_ph")} hint="0 uses the calculated Lootfrog value. Does not replace Frogger bombs or fuel." />
+          </div>
+        </Accordion>
+      </Section>
+
+      <Section heading="Lootbug buys" caption="Gem return is the extra gems from turning the buy on, before its cost. Golden lootbugs already grant the buff for free.">
+        <div className="buy-list">
+          {result.buys.map((buy) => (
+            <div className="buy-row" key={buy.key}>
+              <div className="buy-toggle">
+                <Toggle
+                  label={buy.label}
+                  value={Boolean(inputs[buy.key])}
+                  onChange={setBool(buy.key)}
+                  hint={buy.gemValued
+                    ? "Shows buys, cost, return, and net per hour even while the buy is off."
+                    : "Pays in non-gem resources. No gem return; only the gem cost is subtracted while this buy is on."}
+                />
+                {buy.gemValued ? null : <span className="buy-note">pays in non-gem resources</span>}
+              </div>
+              <div className="buy-stats">
+                <span>{fmt(buy.buysPerHour, 2)} buys/h</span>
+                <span>cost {fmt(buy.costPerHour, 1)}/h</span>
+                {buy.gemValued ? <span>return {fmt(buy.returnPerHour, 1)}/h</span> : <span>no gem return</span>}
+                {buy.gemValued ? (
+                  <span className={buy.netPerHour >= 0 ? "worth" : "not-worth"}>
+                    {buy.netPerHour >= 0 ? "Worth it: +" : "Not worth it: −"}{fmt(Math.abs(buy.netPerHour), 1)}/hr
+                  </span>
+                ) : (
+                  <span className="not-worth">Cost only: −{fmt(buy.costPerHour, 1)}/hr</span>
+                )}
+              </div>
+            </div>
           ))}
-          <NumberField label="Chaos obtain (%)" value={inputs.chaos_obtain_pct} onChange={setNum("chaos_obtain_pct")} />
-          <NumberField label="Chaos duration (min)" value={inputs.chaos_duration_min} onChange={setNum("chaos_duration_min")} />
-          <NumberField label="Caught lootbugs / hour" value={inputs.lootbug_caught_ph ?? 0} onChange={setNum("lootbug_caught_ph")} hint="0 uses the calculated catch rate." />
-          <NumberField label="Other gems / hour" value={inputs.extra_gems_ph} onChange={setNum("extra_gems_ph")} />
-          <NumberField label="Lootfrog gems / hour override" value={inputs.lootfrog_gems_ph} onChange={setNum("lootfrog_gems_ph")} hint="0 uses the calculated Lootfrog value. Does not replace Frogger bombs or fuel." />
-        </FieldGrid>
-        <ToggleRow>
-          <Toggle label="Buy 10× Bomb Recharge" value={inputs.lootbug_buy_10x} onChange={setBool("lootbug_buy_10x")} />
-          <Toggle label="Buy +3 Item Chests" value={inputs.lootbug_buy_chests} onChange={setBool("lootbug_buy_chests")} />
-          <Toggle label="Buy Relic Chest" value={inputs.lootbug_buy_relic ?? false} onChange={setBool("lootbug_buy_relic")} hint="15 gems. Non-gem reward, so only the gem cost is subtracted." />
-          <Toggle label="Buy Archaeology" value={inputs.lootbug_buy_arch ?? false} onChange={setBool("lootbug_buy_arch")} hint="25 gems. Non-gem reward, so only the gem cost is subtracted." />
-          <Toggle label="Buy Fishing Ticks" value={inputs.lootbug_buy_fishing ?? false} onChange={setBool("lootbug_buy_fishing")} hint="35 gems. Non-gem reward, so only the gem cost is subtracted." />
-        </ToggleRow>
+        </div>
       </Section>
 
       <section className="card">
@@ -371,6 +418,7 @@ export default function App() {
             <NumberField label="Ultra Stonks (%)" value={inputs.ultra_stonks_pct} onChange={setNum("ultra_stonks_pct")} />
             <NumberField label="Ultra Stonks mult" value={inputs.ultra_stonks_mult} onChange={setNum("ultra_stonks_mult")} />
             <NumberField label="All Stonks mult" value={inputs.stonks_all_mult} onChange={setNum("stonks_all_mult")} />
+            <NumberField label="Skill shard chance (%)" value={inputs.skill_shard_pct} onChange={setNum("skill_shard_pct")} hint="Not in the export. Site default 12%." />
             <Select label="Statue of Soprano" value={String(inputs.soprano_level)} onChange={(v: string) => setInputs((s) => ({ ...s, soprano_level: Number(v) }))}
               options={[{ value: "0", label: "Not built" }, { value: "1", label: "Normal" }, { value: "2", label: "Gilded" }, { value: "3", label: "Platinized" }]} />
           </FieldGrid>

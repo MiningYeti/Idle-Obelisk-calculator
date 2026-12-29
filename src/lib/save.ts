@@ -24,7 +24,7 @@ export function parseSaveText(text: string): { data?: any; error?: string } {
 
 export function encodeSettings(inputs: Inputs): string {
   const normalized: Inputs = { ...inputs, bear_on_fueled_cost: inputs.bomb_bear_fueled };
-  return JSON.stringify({ iomGemsSettings: 1, schemaVersion: 4, inputs: normalized });
+  return JSON.stringify({ iomGemsSettings: 1, schemaVersion: 5, inputs: normalized });
 }
 
 export function restoreSettings(root: any, prev: Inputs): ImportReport {

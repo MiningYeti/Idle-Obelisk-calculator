@@ -126,6 +126,80 @@ export function Segmented({
   );
 }
 
+export function CompactNumber({
+  label,
+  value,
+  onChange,
+  hint,
+}: {
+  label: string;
+  value: number;
+  onChange: (v: number) => void;
+  hint?: string;
+}) {
+  const [raw, setRaw] = useState<string>(String(Math.round(value * 10000) / 10000));
+  const last = useRef<number>(value);
+  useEffect(() => {
+    if (value !== last.current) {
+      last.current = value;
+      setRaw(String(Math.round(value * 10000) / 10000));
+    }
+  }, [value]);
+  return (
+    <label className="compact-row">
+      <span className="compact-label">
+        {label}
+        {hint ? <Help text={hint} /> : null}
+      </span>
+      <input
+        className="compact-num"
+        type="text"
+        inputMode="decimal"
+        value={raw}
+        onChange={(e) => {
+          const v = e.target.value;
+          setRaw(v);
+          const n = Number(v.replace(",", "."));
+          if (v.trim() !== "" && Number.isFinite(n)) {
+            last.current = n;
+            onChange(n);
+          }
+        }}
+      />
+    </label>
+  );
+}
+
+export function CompactSelect({
+  label,
+  value,
+  onChange,
+  options,
+  hint,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  options: Array<{ value: string; label: string }>;
+  hint?: string;
+}) {
+  return (
+    <label className="compact-row">
+      <span className="compact-label">
+        {label}
+        {hint ? <Help text={hint} /> : null}
+      </span>
+      <select className="compact-select" value={value} onChange={(e) => onChange(e.target.value)}>
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function Help({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLSpanElement>(null);
@@ -184,7 +258,7 @@ export function Help({ text }: { text: string }) {
           setOpen((value) => !value);
         }}
       >
-        ?
+        <span className="help-mark">?</span>
       </button>
       <span className={"help-pop" + (open ? " open" : "")} role="tooltip" ref={popRef}>
         {text}
@@ -205,6 +279,7 @@ export function Accordion({
   title,
   summary,
   badge,
+  defaultOpen,
   children,
 }: {
   title: string;
@@ -214,7 +289,7 @@ export function Accordion({
   children: ReactNode;
 }) {
   return (
-    <details className="accordion">
+    <details className="accordion" open={defaultOpen || undefined}>
       <summary>
         <span className="acc-title">{title}</span>
         {summary ? <span className="acc-summary">{summary}</span> : null}

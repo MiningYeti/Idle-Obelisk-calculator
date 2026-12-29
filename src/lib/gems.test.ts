@@ -32,7 +32,7 @@ describe("KEEGAN_SAVE known results", () => {
   it("totals about 1,036.5 gems/hr with Frogger off and banked Chaos Totem", () => {
     const result = compute(KEEGAN_DEFAULTS);
     expect(KEEGAN_DEFAULTS.chaos_100).toBe(true);
-    expect(result.total).toBeCloseTo(946.65, 1);
+    expect(result.total).toBeCloseTo(954.32, 1);
     expect(source(result, "lootfrog")).toBeUndefined();
   });
 
@@ -47,7 +47,7 @@ describe("KEEGAN_SAVE known results", () => {
     const forced = { ...KEEGAN_DEFAULTS, frogger_fueled: true, frogger_on: true, lootfrogs_unlocked: true };
     const result = compute(forced);
     expect(source(result, "lootfrog")?.perHour).toBeCloseTo(121.4, 1);
-    expect(result.total).toBeCloseTo(1235.11, 1);
+    expect(result.total).toBeCloseTo(1242.78, 1);
   });
 });
 
@@ -63,7 +63,7 @@ describe("10x Bomb Recharge export buff", () => {
     expect(report.found.some((line) => line.includes("divided by 10"))).toBe(true);
     expect(report.notes.some((line) => line.includes("10x Bomb Recharge buff was active"))).toBe(true);
     const imported = compute(report.inputs);
-    expect(imported.sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(171.75, 2);
+    expect(imported.sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(179.42, 2);
   });
 
   it("with Keegan lootbug buys on, total is about 1,036.54/hr", () => {
@@ -75,7 +75,7 @@ describe("10x Bomb Recharge export buff", () => {
       lootbug_buy_arch: true,
       lootbug_buy_fishing: true,
     };
-    expect(compute(inputs).total).toBeCloseTo(946.65, 2);
+    expect(compute(inputs).total).toBeCloseTo(954.32, 2);
   });
 });
 
@@ -167,15 +167,15 @@ describe("Ice Cream and 10x export buffs", () => {
     expect(lootbugCost!.perHour).toBeCloseTo(-486.38, 1);
   });
 
-  it("with polychrome cards, banked Chaos Totem import yields about 515.26 Gem Bombs/hr", () => {
+  it("with polychrome cards, banked Chaos Totem import yields about 522.93 Gem Bombs/hr", () => {
     const report = importSave(JSON.stringify(newestSave()), SITE_DEFAULTS);
     expect(report.inputs.chaos_100).toBe(true);
     const cards = {
       ...report.inputs,
       gem_card: 3, cherry_card: 3, battery_card: 3, d20_card: 3,
     };
-    expect(compute(cards).sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(515.26, 1);
-    expect(compute({ ...cards, chaos_100: false }).sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(1030.52, 1);
+    expect(compute(cards).sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(522.93, 1);
+    expect(compute({ ...cards, chaos_100: false }).sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(1038.19, 1);
   });
 });
 
@@ -271,7 +271,7 @@ describe("Bomb Bear lootbug spawn", () => {
     const on = compute({ ...report.inputs, ...keeganBuys });
     expect(on.info.lootbugsPerHour).toBeGreaterThan(0);
     expect(on.sources.find((s) => s.key === "lootbug")?.perHour).toBeCloseTo(-486.38, 1);
-    expect(on.sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(515.26, 1);
+    expect(on.sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(522.93, 1);
   });
 
   it("turning Bear off divides lootbugs/hr and changes Lootbugs net by the 2.05x spawn bonus", () => {
@@ -316,7 +316,7 @@ describe("Bomb Bear lootbug spawn", () => {
 describe("owner save regression", () => {
   const saveText = JSON.stringify(ownerSave);
 
-  it("imports drone states, 10x-corrected recharge, and Gem Bombs near 171.75/hr", () => {
+  it("imports drone states, 10x-corrected recharge, and Gem Bombs near 179.42/hr", () => {
     const report = importSave(saveText, SITE_DEFAULTS);
     expect(report.error).toBeUndefined();
     expect(report.inputs.elixir_on).toBe(true);
@@ -329,7 +329,7 @@ describe("owner save regression", () => {
     expect(report.inputs.gem_recharge_s).toBeCloseTo(16.89, 2);
     expect(report.inputs.lootfrogs_unlocked).toBe(false);
     expect(report.inputs.chaos_100).toBe(true);
-    expect(compute(report.inputs).sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(171.75, 2);
+    expect(compute(report.inputs).sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(179.42, 2);
   });
 
   it("with example lootbug buys, total is about 1,036.54/hr", () => {
@@ -342,8 +342,8 @@ describe("owner save regression", () => {
       lootbug_buy_fishing: true,
     };
     const result = compute(inputs);
-    expect(result.sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(171.75, 2);
-    expect(result.total).toBeCloseTo(946.65, 2);
+    expect(result.sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(179.42, 2);
+    expect(result.total).toBeCloseTo(954.32, 2);
   });
 });
 
@@ -428,9 +428,9 @@ describe("public defaults and persistence merge", () => {
     expect(migrated.migrated).toBe(true);
     expect(migrated.inputs.gem_recharge_s).toBeCloseTo(16.89, 2);
     const fixed = compute(migrated.inputs);
-    expect(fixed.sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(171.75, 2);
+    expect(fixed.sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(179.42, 2);
     expect(fixed.sources.find((s) => s.key === "lootbug")?.perHour).toBeCloseTo(-486.38, 1);
-    expect(fixed.total).toBeCloseTo(946.65, 2);
+    expect(fixed.total).toBeCloseTo(954.32, 2);
     expect(migrateStoredInputs(migrated.inputs, STORE_SCHEMA).migrated).toBe(false);
   });
 
@@ -485,7 +485,7 @@ describe("supply drop and Charge Magnet toggles", () => {
     expect(SITE_DEFAULTS.lobster_jackpot_on).toBe(true);
     expect(SITE_DEFAULTS.charge_magnets_on).toBe(true);
     const encoded = JSON.parse(encodeSettings({ ...SITE_DEFAULTS, founder_supply_drop_on: false, lobster_jackpot_on: false, charge_magnets_on: false }));
-    expect(encoded.schemaVersion).toBe(4);
+    expect(encoded.schemaVersion).toBe(5);
     expect(encoded.inputs.founder_supply_drop_on).toBe(false);
     expect(encoded.inputs.lobster_jackpot_on).toBe(false);
     expect(encoded.inputs.charge_magnets_on).toBe(false);
@@ -580,5 +580,55 @@ describe("gem rows count each source once", () => {
     expect(source(on, "lootbug")!.perHour - source(off, "lootbug")!.perHour).toBeCloseTo(-cost, 6);
     expect(impact).toBeGreaterThan(0);
     expect(on.total - off.total).toBeCloseTo(impact - cost, 6);
+  });
+});
+
+describe("lootbug buy marginal values", () => {
+  function hisSettings() {
+    const report = importSave(JSON.stringify(ownerSave), SITE_DEFAULTS);
+    return {
+      ...report.inputs,
+      founder_on: true,
+      gem_card: 3, cherry_card: 3, battery_card: 3, d20_card: 3,
+      lootbug_buy_10x: true,
+      lootbug_buy_relic: true,
+      lootbug_buy_arch: true,
+      lootbug_buy_fishing: true,
+    };
+  }
+
+  it("reports each gem buy return as the total delta with its cost excluded", () => {
+    const base = hisSettings();
+    const result = compute(base);
+    for (const key of ["lootbug_buy_cherry", "lootbug_buy_chests", "lootbug_buy_10x"] as const) {
+      const buy = result.buys.find((item) => item.key === key)!;
+      const on = compute({ ...base, [key]: true });
+      const off = compute({ ...base, [key]: false });
+      expect(buy.returnPerHour).toBeCloseTo(on.total - off.total + buy.costPerHour, 6);
+      expect(buy.netPerHour).toBeCloseTo(buy.returnPerHour - buy.costPerHour, 6);
+      expect(buy.buysPerHour).toBeGreaterThan(0);
+    }
+  });
+
+  it("adds bought cherry charges to Gem Bombs and keeps their cost in Lootbugs", () => {
+    const base = hisSettings();
+    const off = compute({ ...base, lootbug_buy_cherry: false });
+    const on = compute({ ...base, lootbug_buy_cherry: true });
+    expect(source(on, "bombs")!.perHour).toBeGreaterThan(source(off, "bombs")!.perHour);
+    expect(source(on, "lootbug")!.perHour).toBeLessThan(source(off, "lootbug")!.perHour);
+    expect(on.info.cherryGems).toBeGreaterThan(off.info.cherryGems);
+  });
+
+  it("defaults the new cherry buy off and keeps it in the settings code", () => {
+    expect(SITE_DEFAULTS.lootbug_buy_cherry).toBe(false);
+    const encoded = JSON.parse(encodeSettings({ ...SITE_DEFAULTS, lootbug_buy_cherry: true }));
+    expect(encoded.inputs.lootbug_buy_cherry).toBe(true);
+    expect(restoreSettings(encoded, SITE_DEFAULTS).inputs.lootbug_buy_cherry).toBe(true);
+  });
+
+  it("migrates older saves so the cherry buy starts off", () => {
+    const older = migrateStoredInputs({ ...SITE_DEFAULTS, lootbug_buy_cherry: true }, 4, { lootbug_buy_10x: true });
+    expect(older.inputs.lootbug_buy_cherry).toBe(false);
+    expect(older.migrated).toBe(true);
   });
 });

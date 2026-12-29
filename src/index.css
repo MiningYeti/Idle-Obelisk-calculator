@@ -210,6 +210,17 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .callout li, .found-list li { margin: 4px 0; }
 .settings-block { margin-top: 14px; }
 .footnote { color: var(--muted); font-size: 0.84rem; padding: 4px 2px 0; }
+.debug-link {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  font-size: 0.8rem;
+}
+.debug-link:hover { color: var(--accent); }
+.debug-panel { margin-top: 4px; }
 
 @media (max-width: 720px) {
   .page { width: min(980px, calc(100% - 16px)); padding-top: 14px; }

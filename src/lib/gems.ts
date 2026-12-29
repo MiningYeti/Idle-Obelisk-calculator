@@ -296,6 +296,14 @@ export type Inputs = {
   soprano_level: number; banked_freebies_cap: number;
   founder_on: boolean; vip_level: number; worlds_unlocked: number;
   free_bomb_pct: number; cherry3x_pct: number; bomb_recharge_speed: number;
+  bomb_recharge_export_speed: number; game_speed_export: number; lootbug_spawn_export: number;
+  export_uptime_10x: number; export_uptime_ice_cream: number; export_uptime_chaos: number;
+  export_uptime_blue_cow: number; export_uptime_lantern: number; export_uptime_charge_magnet: number;
+  export_10x_detected: boolean; export_ice_cream_detected: boolean;
+  export_chaos_banked_detected: boolean; export_chaos_temp_detected: boolean;
+  export_blue_cow_detected: boolean; export_lantern_detected: boolean;
+  export_10x_buff: boolean; export_ice_cream_buff: boolean;
+  export_chaos_temp_buff: boolean; export_blue_cow_buff: boolean; export_lantern_buff: boolean;
   gem_recharge_s: number; cherry_recharge_s: number; battery_recharge_s: number; d20_recharge_s: number;
   gem_card: number; cherry_card: number; battery_card: number; d20_card: number;
   gem_bomb_pct: number; golden_gem_bomb: boolean; d20_charges: number; d20_refill_pct: number;
@@ -325,6 +333,14 @@ export const SITE_DEFAULTS: Inputs = {
   soprano_level: 0, banked_freebies_cap: 0,
   founder_on: false, vip_level: 3, worlds_unlocked: 2,
   free_bomb_pct: 16, cherry3x_pct: 0, bomb_recharge_speed: 0,
+  bomb_recharge_export_speed: 0, game_speed_export: 0, lootbug_spawn_export: 0,
+  export_uptime_10x: 0, export_uptime_ice_cream: 0, export_uptime_chaos: 0,
+  export_uptime_blue_cow: 0, export_uptime_lantern: 0, export_uptime_charge_magnet: 0,
+  export_10x_detected: false, export_ice_cream_detected: false,
+  export_chaos_banked_detected: false, export_chaos_temp_detected: false,
+  export_blue_cow_detected: false, export_lantern_detected: false,
+  export_10x_buff: false, export_ice_cream_buff: false,
+  export_chaos_temp_buff: false, export_blue_cow_buff: false, export_lantern_buff: false,
   gem_recharge_s: 46, cherry_recharge_s: 48, battery_recharge_s: 31, d20_recharge_s: 36,
   gem_card: 0, cherry_card: 0, battery_card: 0, d20_card: 0,
   gem_bomb_pct: 3, golden_gem_bomb: false, d20_charges: 42, d20_refill_pct: 5,

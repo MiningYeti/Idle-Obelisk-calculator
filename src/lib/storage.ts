@@ -40,6 +40,38 @@ export function recomputeBombRecharge(inputs: Inputs, speed: number): Inputs {
   };
 }
 
+export const BANKED_BUFF_SECONDS = 3600;
+
+export function effectiveBombRechargeSpeed(exported: number, tenX: boolean, iceCream: boolean, chaosTemp = false): number {
+  let speed = exported;
+  if (tenX) speed /= 10;
+  if (iceCream) speed /= 2.5;
+  if (chaosTemp) speed /= 2;
+  return speed;
+}
+
+export function applyExportRechargeBuffs(inputs: Inputs): Inputs {
+  return applyExportCorrections(inputs);
+}
+
+export function applyExportCorrections(inputs: Inputs): Inputs {
+  let out = inputs;
+  const exported = out.bomb_recharge_export_speed;
+  if (exported > 0) {
+    out = recomputeBombRecharge(
+      out,
+      effectiveBombRechargeSpeed(exported, out.export_10x_buff, out.export_ice_cream_buff, out.export_chaos_temp_buff),
+    );
+  }
+  if (out.game_speed_export > 0) {
+    out = { ...out, game_speed: out.export_blue_cow_buff ? out.game_speed_export / 2 : out.game_speed_export };
+  }
+  if (out.lootbug_spawn_export > 0) {
+    out = { ...out, lootbug_spawn_rate: out.export_lantern_buff ? out.lootbug_spawn_export / 3 : out.lootbug_spawn_export };
+  }
+  return out;
+}
+
 // Older imports stored bomb_recharge_speed while the 10x buff was active.
 // Those saves have a very high speed and gem recharge under 4 seconds.
 export function migrateBombRecharge(inputs: Inputs, schemaVersion: number): { inputs: Inputs; migrated: boolean } {

@@ -39,6 +39,4 @@ npm run preview
 
 ## GitHub Pages
 
-Pushes to `main` build the site and deploy it with the GitHub Actions workflow in `.github/workflows/pages.yml`. In the repository settings, Pages should use **GitHub Actions** as the source.
-
-If the repository is private, GitHub Free only publishes Pages from public repositories. Make the repo public, or use a plan that supports Pages on private repos, then set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**.
+Pushes to `main` build the site and publish the `dist` output to the `gh-pages` branch with the workflow in `.github/workflows/pages.yml`. GitHub Pages serves that branch at the live URL above. The production build uses the Vite base path `/Idle-Obelisk-calculator/` and includes a `.nojekyll` file.

@@ -160,6 +160,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .toggle-row { display: flex; gap: 10px 16px; flex-wrap: wrap; margin-top: 10px; }
 .toggle { display: flex; gap: 8px; align-items: flex-start; }
 .toggle input { margin-top: 3px; }
+.toggle.nested { margin-left: 22px; }
+.toggle.disabled { opacity: 0.55; }
 
 .help {
   display: inline-flex;

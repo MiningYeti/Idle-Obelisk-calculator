@@ -480,15 +480,18 @@ describe("supply drop and Charge Magnet toggles", () => {
     };
   }
 
-  it("defaults both row toggles on and keeps them in the settings code", () => {
+  it("defaults the row toggles on and keeps them in the settings code", () => {
     expect(SITE_DEFAULTS.founder_supply_drop_on).toBe(true);
+    expect(SITE_DEFAULTS.lobster_jackpot_on).toBe(true);
     expect(SITE_DEFAULTS.charge_magnets_on).toBe(true);
-    const encoded = JSON.parse(encodeSettings({ ...SITE_DEFAULTS, founder_supply_drop_on: false, charge_magnets_on: false }));
+    const encoded = JSON.parse(encodeSettings({ ...SITE_DEFAULTS, founder_supply_drop_on: false, lobster_jackpot_on: false, charge_magnets_on: false }));
     expect(encoded.schemaVersion).toBe(4);
     expect(encoded.inputs.founder_supply_drop_on).toBe(false);
+    expect(encoded.inputs.lobster_jackpot_on).toBe(false);
     expect(encoded.inputs.charge_magnets_on).toBe(false);
     const restored = restoreSettings(encoded, SITE_DEFAULTS);
     expect(restored.inputs.founder_supply_drop_on).toBe(false);
+    expect(restored.inputs.lobster_jackpot_on).toBe(false);
     expect(restored.inputs.charge_magnets_on).toBe(false);
   });
 
@@ -496,25 +499,40 @@ describe("supply drop and Charge Magnet toggles", () => {
     const merged = mergeInputs(SITE_DEFAULTS, { founder_on: true });
     const migrated = migrateRowToggles(merged, 3, { founder_on: true });
     expect(migrated.inputs.founder_supply_drop_on).toBe(true);
+    expect(migrated.inputs.lobster_jackpot_on).toBe(true);
     expect(migrated.inputs.charge_magnets_on).toBe(true);
-    const keptOff = migrateRowToggles({ ...merged, founder_supply_drop_on: false, charge_magnets_on: false }, 4, {
+    const keptOff = migrateRowToggles({ ...merged, founder_supply_drop_on: false, lobster_jackpot_on: false, charge_magnets_on: false }, 4, {
       founder_supply_drop_on: false,
+      lobster_jackpot_on: false,
       charge_magnets_on: false,
     });
     expect(keptOff.inputs.founder_supply_drop_on).toBe(false);
+    expect(keptOff.inputs.lobster_jackpot_on).toBe(false);
     expect(keptOff.inputs.charge_magnets_on).toBe(false);
   });
 
-  it("turning supply drop off removes only that row and keeps other Founder rows", () => {
+  it("turning supply drop off removes the supply drop and Buttery Lobster rows", () => {
     const base = hisSettings();
     const on = compute(base);
     const off = compute({ ...base, founder_supply_drop_on: false });
     const supply = source(on, "founder")!.perHour;
+    const lobster = source(on, "lobster")!.perHour;
     expect(supply).toBeGreaterThan(0.005);
+    expect(lobster).toBeGreaterThan(0.005);
     expect(source(off, "founder")!.perHour).toBe(0);
-    expect(source(off, "lobster")!.perHour).toBeCloseTo(source(on, "lobster")!.perHour, 6);
+    expect(source(off, "lobster")!.perHour).toBe(0);
     expect(source(off, "bombs")!.perHour).toBeCloseTo(source(on, "bombs")!.perHour, 6);
-    expect(off.total).toBeCloseTo(on.total - supply, 6);
+    expect(off.total).toBeCloseTo(on.total - supply - lobster, 6);
+  });
+
+  it("turning Buttery Lobster off removes only that row while supply drops stay on", () => {
+    const base = hisSettings();
+    const on = compute(base);
+    const off = compute({ ...base, lobster_jackpot_on: false });
+    const lobster = source(on, "lobster")!.perHour;
+    expect(source(off, "lobster")!.perHour).toBe(0);
+    expect(source(off, "founder")!.perHour).toBeCloseTo(source(on, "founder")!.perHour, 6);
+    expect(off.total).toBeCloseTo(on.total - lobster, 6);
   });
 
   it("turning Charge Magnets off removes only the Charge Magnets row", () => {

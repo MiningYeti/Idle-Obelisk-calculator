@@ -308,7 +308,15 @@ export default function App() {
       <Section heading="Your settings" caption="These are not in the export, or they are play choices. Set them yourself.">
         <ToggleRow>
           <Toggle label="Founder" value={inputs.founder_on} onChange={setBool("founder_on")} />
-          <Toggle label="Founder supply drop" value={inputs.founder_supply_drop_on} onChange={setBool("founder_supply_drop_on")} hint="Turn off if you cannot collect supply drops while offline. Other Founder rows stay on." />
+          <Toggle label="Founder supply drop" value={inputs.founder_supply_drop_on} onChange={setBool("founder_supply_drop_on")} hint="Turn off if you cannot collect supply drops while offline. This also removes the Buttery Lobster jackpot." />
+          <Toggle
+            label="Buttery Lobster jackpot (from supply drops)"
+            value={inputs.lobster_jackpot_on}
+            onChange={setBool("lobster_jackpot_on")}
+            disabled={!inputs.founder_supply_drop_on}
+            nested
+            hint="1/1500 supply-drop jackpot fills the freebie bank. Unavailable while supply drops are off."
+          />
           <Toggle label="W3 floor debuff" value={inputs.w3_debuff} onChange={setBool("w3_debuff")} hint="−30% game speed on some World 3 floors." />
           <Toggle label="Skill shards" value={inputs.skill_shards_on} onChange={setBool("skill_shards_on")} hint="Counts skill shards at 12.5 gems each." />
           <Toggle label="Include lootbugs" value={inputs.lootbug_on} onChange={setBool("lootbug_on")} />

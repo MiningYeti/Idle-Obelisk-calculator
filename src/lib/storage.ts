@@ -101,10 +101,11 @@ export function migrateRowToggles(inputs: Inputs, schemaVersion: number, raw?: u
   if (schemaVersion >= 4) return { inputs, migrated: false };
   const values = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
   const founderSupply = typeof values.founder_supply_drop_on === "boolean" ? values.founder_supply_drop_on : true;
+  const lobster = typeof values.lobster_jackpot_on === "boolean" ? values.lobster_jackpot_on : true;
   const magnets = typeof values.charge_magnets_on === "boolean" ? values.charge_magnets_on : true;
-  const migrated = inputs.founder_supply_drop_on !== founderSupply || inputs.charge_magnets_on !== magnets;
+  const migrated = inputs.founder_supply_drop_on !== founderSupply || inputs.lobster_jackpot_on !== lobster || inputs.charge_magnets_on !== magnets;
   return {
-    inputs: { ...inputs, founder_supply_drop_on: founderSupply, charge_magnets_on: magnets },
+    inputs: { ...inputs, founder_supply_drop_on: founderSupply, lobster_jackpot_on: lobster, charge_magnets_on: magnets },
     migrated,
   };
 }

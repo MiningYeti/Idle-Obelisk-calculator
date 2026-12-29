@@ -294,7 +294,7 @@ export type Inputs = {
   stonks_on: boolean; stonks_pct: number; stonks_mult: number; super_stonks_pct: number; super_stonks_mult: number;
   ultra_stonks_pct: number; ultra_stonks_mult: number; stonks_all_mult: number;
   soprano_level: number; banked_freebies_cap: number;
-  founder_on: boolean; founder_supply_drop_on: boolean; charge_magnets_on: boolean; vip_level: number; worlds_unlocked: number;
+  founder_on: boolean; founder_supply_drop_on: boolean; lobster_jackpot_on: boolean; charge_magnets_on: boolean; vip_level: number; worlds_unlocked: number;
   free_bomb_pct: number; cherry3x_pct: number; bomb_recharge_speed: number;
   bomb_recharge_export_speed: number; game_speed_export: number; lootbug_spawn_export: number;
   export_bear_fueled: boolean; bear_grade_export: number;
@@ -332,7 +332,7 @@ export const SITE_DEFAULTS: Inputs = {
   stonks_on: true, stonks_pct: 1, stonks_mult: 1, super_stonks_pct: 0, super_stonks_mult: 2,
   ultra_stonks_pct: 0, ultra_stonks_mult: 25, stonks_all_mult: 1,
   soprano_level: 0, banked_freebies_cap: 0,
-  founder_on: false, founder_supply_drop_on: true, charge_magnets_on: true, vip_level: 3, worlds_unlocked: 2,
+  founder_on: false, founder_supply_drop_on: true, lobster_jackpot_on: true, charge_magnets_on: true, vip_level: 3, worlds_unlocked: 2,
   free_bomb_pct: 16, cherry3x_pct: 0, bomb_recharge_speed: 0,
   bomb_recharge_export_speed: 0, game_speed_export: 0, lootbug_spawn_export: 0,
   export_bear_fueled: false, bear_grade_export: 0,
@@ -588,7 +588,9 @@ export function compute(s: Inputs): Result {
   const bomb10xImpact = bomb - calculateGemBombGemsPerHour({ ...p, bomb_recharge_10x_min_per_hour: 0 });
   const lb10xEv = total10x > 0 ? bomb10xImpact * (lb10xCounted / total10x) : 0;
   const lbNet = lbGems + lb10xEv + lbChestEv - lbCost;
-  const lobster = sd.butteryLobsterPerHour * Math.max(0, s.banked_freebies_cap) * getFreebieEvPerClaim(p);
+  const lobster = s.founder_supply_drop_on && s.lobster_jackpot_on
+    ? sd.butteryLobsterPerHour * Math.max(0, s.banked_freebies_cap) * getFreebieEvPerClaim(p)
+    : 0;
 
   const frogger = calculateFrogger(s, p, gsTime);
   const lootfrogOverride = Number(s.lootfrog_gems_ph) || 0;

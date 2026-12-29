@@ -255,8 +255,10 @@ export default function App() {
               {boost.label}
             </span>
           ))}
+          <span className="boost-legend-item"><BoostDot color="#9aabbc" label="Base" />Base</span>
+          <span className="boost-legend-item"><BoostDot color="#9aabbc" label="Other" />Other</span>
         </div>
-        <p className="caption boost-note">Colored chips are marginal gems/hour on that row: the row with the source on, minus off. Sources overlap, so chips do not add up to the row.</p>
+        <p className="caption boost-note">Chips split each row between the things that boost it and add up to the row.</p>
         <div className="breakdown">
           {gains.map((s) => (
             <div className="src-row" key={s.key}>
@@ -364,10 +366,14 @@ export default function App() {
             <CompactNumber label="Gem chance %" value={inputs.gem_bomb_pct} onChange={setNum("gem_bomb_pct")} hint="Not in the export. Base 3%." />
             <CompactNumber label="D20 refill %" value={inputs.d20_refill_pct} onChange={setNum("d20_refill_pct")} hint="Not in the export. Base 5%." />
             <div className="boost-stack">
-              <div className="boost-inline">
-                <BoostDot color={BOOST_BY_ID.chaos.color} label="Chaos Totem" />
-                <span>Chaos Totem</span>
-              </div>
+              <Toggle
+                label="Chaos Totem always running"
+                value={inputs.chaos_100}
+                onChange={setBool("chaos_100")}
+                hint="On when recharge times already include Chaos Totem. Import turns this on when Chaos is banked, and when the save does not say."
+                boostColor={BOOST_BY_ID.chaos.color}
+                boostLabel="Chaos Totem"
+              />
               <div className="boost-inline">
                 <BoostDot color={BOOST_BY_ID.cards.color} label="Recharge cards" />
                 <span>Recharge cards</span>
@@ -588,9 +594,6 @@ export default function App() {
             <CompactNumber label="Chaos obtain %" value={inputs.chaos_obtain_pct} onChange={setNum("chaos_obtain_pct")} />
             <CompactNumber label="Chaos duration min" value={inputs.chaos_duration_min} onChange={setNum("chaos_duration_min")} />
           </div>
-          <ToggleRow>
-            <Toggle label="Chaos 100% uptime" value={inputs.chaos_100} onChange={setBool("chaos_100")} hint="On when recharge times already include Chaos Totem. Import sets this automatically." />
-          </ToggleRow>
           {inputs.bomb_recharge_export_speed > 0 || inputs.game_speed_export > 0 ? (
             <>
               <p className="caption">
@@ -631,7 +634,9 @@ function BoostChips({ chips }: { chips?: BoostChip[] }) {
     <div className="src-chips">
       {chips.map((chip) => (
         <span className="boost-chip" key={chip.id} style={{ borderColor: chip.color, color: chip.color }}>
-          {chip.label} {chip.perHour >= 0 ? "+" : "−"}{fmt(Math.abs(chip.perHour), 1)}/h
+          {chip.id === "base" || chip.id === "other"
+            ? `${chip.label} ${chip.perHour < 0 ? "−" : ""}${fmt(Math.abs(chip.perHour), 1)}/h`
+            : `${chip.label} ${chip.perHour >= 0 ? "+" : "−"}${fmt(Math.abs(chip.perHour), 1)}/h`}
         </span>
       ))}
     </div>

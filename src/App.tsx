@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent } from "react";
 import { Accordion, CompactNumber, CompactSelect, FieldGrid, Help, NumberField, Section, Segmented, Select, Toggle, ToggleRow } from "./components/Fields";
-import { KEEGAN_DEFAULTS, KEEGAN_IMPORT, KEEGAN_SAVE } from "./lib/exampleSave";
+import { KEEGAN_DEFAULTS, KEEGAN_SAVE } from "./lib/exampleSave";
 import { fmt } from "./lib/format";
 import { bombBearSpawnMult, compute, effectiveLootbugSpawnRate, SITE_DEFAULTS, type Inputs } from "./lib/gems";
 import { encodeSettings, importSave, isSettingsCode, type ImportReport } from "./lib/save";
@@ -136,12 +136,18 @@ export default function App() {
   };
 
   const loadExample = () => {
-    setInputs(KEEGAN_DEFAULTS);
-    setBaseline(KEEGAN_DEFAULTS);
-    setReport(KEEGAN_IMPORT);
+    const report = importSave(KEEGAN_SAVE, KEEGAN_DEFAULTS);
+    if (report.error) {
+      setStatus(report.error);
+      setReport(null);
+      return;
+    }
+    setInputs(report.inputs);
+    setBaseline(report.inputs);
+    setReport(report);
     setImported(true);
     setPaste(KEEGAN_SAVE);
-    setStatus("Loaded MiningYeti's example save, with lootbug buys for 10× Bomb Recharge, Relic Chest, Archaeology, and Fishing Ticks.");
+    setStatus("Loaded MiningYeti's example save through the same import as a pasted export, with lootbug buys for 10× Bomb Recharge, Relic Chest, Archaeology, and Fishing Ticks.");
   };
 
   const resetDefaults = () => {
@@ -327,9 +333,16 @@ export default function App() {
           <Toggle label="Count Founder Bomb" value={inputs.founder_bomb} onChange={setBool("founder_bomb")} />
         </ToggleRow>
         <div className="settings-groups">
-          <div className="settings-group">
-            <h3>Founder</h3>
-            <CompactNumber label="VIP level" value={inputs.vip_level} onChange={setNum("vip_level")} hint="1–12. Not in the export." />
+          <div className="settings-col">
+            <div className="settings-group">
+              <h3>Founder</h3>
+              <CompactNumber label="VIP level" value={inputs.vip_level} onChange={setNum("vip_level")} hint="1–12. Not in the export." />
+            </div>
+            <div className="settings-group">
+              <h3>Chaos</h3>
+              <CompactNumber label="Obtain %" value={inputs.chaos_obtain_pct} onChange={setNum("chaos_obtain_pct")} />
+              <CompactNumber label="Duration min" value={inputs.chaos_duration_min} onChange={setNum("chaos_duration_min")} />
+            </div>
           </div>
           <div className="settings-group">
             <h3>Bombs</h3>
@@ -351,11 +364,6 @@ export default function App() {
                 </label>
               ))}
             </div>
-          </div>
-          <div className="settings-group">
-            <h3>Chaos</h3>
-            <CompactNumber label="Obtain %" value={inputs.chaos_obtain_pct} onChange={setNum("chaos_obtain_pct")} />
-            <CompactNumber label="Duration min" value={inputs.chaos_duration_min} onChange={setNum("chaos_duration_min")} />
           </div>
         </div>
         <Accordion title="Overrides" summary="Caught lootbugs, other gems, Lootfrog override">
@@ -382,18 +390,16 @@ export default function App() {
                 />
                 {buy.gemValued ? null : <span className="buy-note">pays in non-gem resources</span>}
               </div>
-              <div className="buy-stats">
-                <span>{fmt(buy.buysPerHour, 2)} buys/h</span>
-                <span>cost {fmt(buy.costPerHour, 1)}/h</span>
-                {buy.gemValued ? <span>return {fmt(buy.returnPerHour, 1)}/h</span> : <span>no gem return</span>}
-                {buy.gemValued ? (
-                  <span className={buy.netPerHour >= 0 ? "worth" : "not-worth"}>
-                    {buy.netPerHour >= 0 ? "Worth it: +" : "Not worth it: −"}{fmt(Math.abs(buy.netPerHour), 1)}/hr
-                  </span>
-                ) : (
-                  <span className="not-worth">Cost only: −{fmt(buy.costPerHour, 1)}/hr</span>
-                )}
-              </div>
+              <span className="buy-stat">{fmt(buy.buysPerHour, 2)} buys/h</span>
+              <span className="buy-stat">cost {fmt(buy.costPerHour, 1)}/h</span>
+              <span className="buy-stat">{buy.gemValued ? `return ${fmt(buy.returnPerHour, 1)}/h` : "no gem return"}</span>
+              {buy.gemValued ? (
+                <span className={"buy-badge " + (buy.netPerHour >= 0 ? "worth" : "not-worth")}>
+                  {buy.netPerHour >= 0 ? "Worth it: +" : "Not worth it: −"}{fmt(Math.abs(buy.netPerHour), 1)}/hr
+                </span>
+              ) : (
+                <span className="buy-badge not-worth">Cost only: −{fmt(buy.costPerHour, 1)}/hr</span>
+              )}
             </div>
           ))}
         </div>

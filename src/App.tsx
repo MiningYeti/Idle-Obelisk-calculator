@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent } from "react";
 import { Accordion, BoostDot, CompactNumber, FieldGrid, Help, HintLabel, NumberField, Section, Segmented, Select, Toggle, ToggleRow } from "./components/Fields";
+import { segmentWidths } from "./lib/barSegments";
 import { BOOST_BY_ID, BOOSTS, CHIP_HINTS, boostActive, boostChipsByRow, droneBoostId, type BoostChip } from "./lib/boosts";
 import { bankFillMinutes } from "./lib/checkPanel";
 import { KEEGAN_DEFAULTS, KEEGAN_SAVE } from "./lib/exampleSave";
@@ -721,15 +722,30 @@ function SourceBar({
   const width = `${(Math.abs(perHour) / maxAbs) * 100}%`;
   const parts = (chips ?? []).filter((chip) => Math.abs(chip.perHour) > 0.0001);
   const share = parts.reduce((sum, chip) => sum + Math.abs(chip.perHour), 0);
+  const fillRef = useRef<HTMLDivElement>(null);
+  const [barPx, setBarPx] = useState(0);
+  useLayoutEffect(() => {
+    const el = fillRef.current;
+    if (!el) return;
+    const update = () => setBarPx(el.getBoundingClientRect().width);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [width, parts.length, share]);
+  const widths = barPx > 0 ? segmentWidths(parts.map((chip) => chip.perHour), barPx) : null;
   return (
     <div className="src-bar">
       {parts.length > 0 && share > 0 ? (
-        <div className="bar-fill stacked" style={{ width }}>
-          {parts.map((chip) => (
+        <div className="bar-fill stacked" ref={fillRef} style={{ width }}>
+          {parts.map((chip, index) => (
             <div
               className="bar-seg"
               key={chip.id}
-              style={{ width: `${(Math.abs(chip.perHour) / share) * 100}%`, background: chip.color }}
+              style={{
+                width: widths ? `${widths[index]}px` : `${(Math.abs(chip.perHour) / share) * 100}%`,
+                background: chip.color,
+              }}
             />
           ))}
         </div>

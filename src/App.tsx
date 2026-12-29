@@ -406,6 +406,7 @@ export default function App() {
             Effective spawn {fmt(effectiveLootbugSpawnRate(inputs), 2)}×
             {inputs.bomb_bear_fueled ? ` with Bomb Bear grade ${fmt(inputs.bear_grade, 0)} (${fmt(bombBearSpawnMult(inputs.bear_grade), 2)}×)` : " with Bomb Bear off"}.
             Caught lootbugs / hour overrides this rate.
+            Lootbug 10× adds +{fmt(result.info.lb10xEv, 1)} to Gem Bombs; lootbug chests add +{fmt(result.info.lbChestEv, 1)} to Charge Magnets.
           </p>
         </Accordion>
         <Accordion title="Items & Chaos" summary={`${fmt(inputs.items_per_chest, 0)} items/chest · ${fmt(inputs.worlds_unlocked, 0)} worlds`} badge={groupBadge(inputs, baseline, imported, ITEM_KEYS)}>
@@ -456,6 +457,7 @@ export default function App() {
           10× from Elixir {fmt(result.info.drone10x, 1)} min/h, from Lootbug {fmt(result.info.lb10xMin, 1)} min/h.
           Bomb types {result.info.totalBombTypes}. Gift EV {fmt(result.info.giftEv, 1)}.
           Freebie claims/h {fmt(result.info.freebiesPerHour, 1)}.
+          Lootbug 10× adds +{fmt(result.info.lb10xEv, 1)} to Gem Bombs; lootbug chests add +{fmt(result.info.lbChestEv, 1)} to Charge Magnets.
         </p>
         {inputs.frogger_on || inputs.frogger_fueled ? (
           <p className="caption">

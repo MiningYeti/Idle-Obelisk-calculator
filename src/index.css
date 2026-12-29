@@ -91,13 +91,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn.tiny { margin-top: 8px; padding: 6px 10px; font-size: 0.85rem; }
 
 .headline { display: flex; gap: 28px; flex-wrap: wrap; margin-bottom: 10px; }
-.sticky-summary {
-  position: sticky;
-  top: 8px;
-  z-index: 4;
-  background: var(--bg-elev);
-  padding: 4px 0 8px;
-}
 .headline-value { font-size: clamp(1.8rem, 5vw, 2.6rem); font-weight: 750; color: var(--accent-2); line-height: 1.1; }
 .headline-value.secondary { color: var(--accent); }
 .headline-label { color: var(--muted); font-size: 0.85rem; }
@@ -217,7 +210,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 @media (max-width: 720px) {
   .page { width: min(980px, calc(100% - 16px)); padding-top: 14px; }
-  .sticky-summary { position: static; }
   .drone-row { grid-template-columns: 1fr; }
   .accordion > summary { grid-template-columns: 1fr auto; }
   .acc-summary { grid-column: 1 / -1; white-space: normal; }

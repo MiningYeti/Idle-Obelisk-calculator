@@ -218,7 +218,7 @@ export default function App() {
       </Section>
 
       <section className="results-panel">
-        <div className="headline sticky-summary">
+        <div className="headline">
           <div>
             <div className="headline-value">{fmt(total, 1)}</div>
             <div className="headline-label">gems / hour</div>

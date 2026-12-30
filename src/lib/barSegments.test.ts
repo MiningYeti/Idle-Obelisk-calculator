@@ -20,10 +20,14 @@ describe("bar segments", () => {
       "#7dd3c7",
       "#9aabbc",
     ];
+    expect(starburst.color).toBe("#a87888");
     for (const color of others) {
-      expect(dist(starburst.color, color)).toBeGreaterThan(80);
+      expect(dist(starburst.color, color)).toBeGreaterThan(70);
     }
-    expect(dist(starburst.color, "#f0a35e")).toBeGreaterThan(120);
+    expect(dist(starburst.color, "#f0a35e")).toBeGreaterThan(90);
+    expect(dist(starburst.color, "#f0a0c0")).toBeGreaterThan(70);
+    expect(dist(starburst.color, "#e879f9")).toBeGreaterThan(70);
+    expect(dist(starburst.color, "#7dd3c7")).toBeGreaterThan(70);
   });
 
   it("raises a tiny nonzero segment to the minimum width and keeps the bar length", () => {

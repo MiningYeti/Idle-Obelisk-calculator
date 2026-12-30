@@ -49,7 +49,7 @@ export function encodeSettings(inputs: Inputs): string {
     founder_on: inputs.founder_supply_drop_on,
     founder_supply_drop_on: inputs.founder_supply_drop_on,
   };
-  return JSON.stringify({ iomGemsSettings: 1, schemaVersion: 7, inputs: normalized });
+  return JSON.stringify({ iomGemsSettings: 1, schemaVersion: 8, inputs: normalized });
 }
 
 export function restoreSettings(root: any, prev: Inputs): ImportReport {
@@ -235,6 +235,8 @@ export function importSave(text: string, prev: Inputs): ImportReport {
 
   // Lootbugs
   take("lootbug_spawn_rate", "Lootbug spawn rate", (v) => { out.lootbug_spawn_rate = v; out.lootbug_spawn_export = v; });
+  take("lootbug_bank_cap", "Banked lootbug cap", (v) => { out.lootbug_bank_cap = v; }, false);
+  take("bomb_capacity", "Bomb capacity", (v) => { out.bomb_capacity = v; }, false);
   take("lootbug_triple_chance", "Triple lootbug %", (v) => { out.lootbug_triple_pct = v; });
   take("lootbug_golden_chance", "Golden lootbug %", (v) => { out.lootbug_golden_pct = v; });
   take("lootbug_loot_multi", "Lootbug loot multiplier", (v) => { out.lootbug_loot_mult = v; });

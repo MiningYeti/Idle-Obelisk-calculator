@@ -176,13 +176,14 @@ function calculateStatueSopranoGiftEvPerHour(p: P): number {
   if (g <= 0) return 0;
   return g * calculateGiftEvPerGift(p);
 }
+export function cratesPerSupplyDrop(doubleChance: number, tripleChance: number): number {
+  const crates = (1 + clamp01(doubleChance)) * (1 + 2 * clamp01(tripleChance));
+  return Math.min(6, crates);
+}
 function founderCrates(p: P) {
   const founderDropsPerHour = 60.0 / getFounderDropIntervalMinutes(p);
-  const doubleChance = clamp01(getDoubleDropChance(p));
-  const tripleChance = clamp01(getTripleDropChance(p));
-  const singleChance = 1.0 - doubleChance - tripleChance;
-  const expectedDropsPerEvent = 1.0 * singleChance + 2.0 * doubleChance + 3.0 * tripleChance;
-  return { founderDropsPerHour, cratesPerHour: founderDropsPerHour * expectedDropsPerEvent, eventsPerHour: founderDropsPerHour * expectedDropsPerEvent };
+  const expectedCrates = cratesPerSupplyDrop(getDoubleDropChance(p), getTripleDropChance(p));
+  return { founderDropsPerHour, cratesPerHour: founderDropsPerHour * expectedCrates, eventsPerHour: founderDropsPerHour * expectedCrates };
 }
 function getFounderSupplyDropPerHour(p: P) {
   const zero = { itemChestsPerHour: 0, cherryChargesPerHour: 0, fuelPerHour: 0, fishingTicksPerHour: 0, frogspawnPerHour: 0, butteryLobsterPerHour: 0 };
@@ -312,6 +313,7 @@ export type Inputs = {
   chaos_in_recharge: boolean;
   items_per_chest: number; chaos_obtain_pct: number; chaos_duration_min: number;
   lootbug_on: boolean; lootbug_spawn_rate: number; lootbug_triple_pct: number; lootbug_golden_pct: number;
+  lootbug_bank_cap: number; bomb_capacity: number;
   lootbug_loot_mult: number; lootbug_cost_reduction: number; lootbug_buy_10x: boolean; lootbug_buy_chests: boolean; lootbug_buy_cherry: boolean; lootbug_buy_relic: boolean; lootbug_buy_arch: boolean; lootbug_buy_fishing: boolean; lootbug_caught_ph: number;
   bomb_bear_fueled: boolean; bear_grade: number;
   elixir_on: boolean; elixir_fueled: boolean; elixir_grade: number; elixir_suit: number; fishing_unlocked: boolean;
@@ -351,6 +353,7 @@ export const SITE_DEFAULTS: Inputs = {
   chaos_in_recharge: true,
   items_per_chest: 1, chaos_obtain_pct: 4.6, chaos_duration_min: 2.5,
   lootbug_on: true, lootbug_spawn_rate: 1, lootbug_triple_pct: 0, lootbug_golden_pct: 0,
+  lootbug_bank_cap: 0, bomb_capacity: 0,
   lootbug_loot_mult: 1, lootbug_cost_reduction: 0, lootbug_buy_10x: true, lootbug_buy_chests: false, lootbug_buy_cherry: false, lootbug_buy_relic: false, lootbug_buy_arch: false, lootbug_buy_fishing: false, lootbug_caught_ph: 0,
   bomb_bear_fueled: false, bear_grade: 0,
   elixir_on: false, elixir_fueled: false, elixir_grade: 0, elixir_suit: 0, fishing_unlocked: true,
@@ -375,14 +378,14 @@ export type DroneFuel = { key: string; label: string; base: number; per: number;
 export const DRONE_FUELS: DroneFuel[] = [
   { key: "elixir", label: "Elixir", base: 210, per: 10.5, grade: "elixir_grade", on: "elixir_fueled" },
   { key: "bear", label: "Bomb Bear", base: 240, per: 12, grade: "bear_grade", on: "bomb_bear_fueled" },
-  { key: "starburst", label: "Starburst", base: 140, per: 9, grade: "starburst_grade", on: "starburst_fueled" },
+  { key: "starburst", label: "Starburst", base: 140, per: 7, grade: "starburst_grade", on: "starburst_fueled" },
   { key: "frogger", label: "Frogger", base: 180, per: 9, grade: "frogger_grade", on: "frogger_fueled" },
-  { key: "chain", label: "Chain Bomber", base: 180, per: 9, grade: "chain_grade", on: "chain_fueled" },
+  { key: "chain", label: "Chain Bomber", base: 220, per: 11, grade: "chain_grade", on: "chain_fueled" },
   // Midas and Prism are not modeled by ObeliskFarm; fuel durations below are from the wiki.
   { key: "midas", label: "Midas", base: 200, per: 10, grade: "midas_grade", on: "midas_fueled" },
   { key: "prism", label: "Prism", base: 70, per: 3.5, grade: "prism_grade", on: "prism_fueled" },
   { key: "void", label: "Void", base: 180, per: 9, grade: "void_grade", on: "void_fueled" },
-  { key: "veinseeker", label: "Veinseeker", base: 180, per: 9, grade: "veinseeker_grade", on: "veinseeker_fueled" },
+  { key: "veinseeker", label: "Veinseeker", base: 160, per: 8, grade: "veinseeker_grade", on: "veinseeker_fueled" },
   { key: "angler", label: "Angler", base: 180, per: 9, grade: "angler_grade", on: "angler_fueled" },
 ];
 
@@ -500,6 +503,8 @@ function calculateFrogger(s: Inputs, p: P, gsTime: number) {
 
 export type Source = { key: string; label: string; perHour: number; note?: string };
 export type BuyKey = "lootbug_buy_chests" | "lootbug_buy_10x" | "lootbug_buy_relic" | "lootbug_buy_arch" | "lootbug_buy_fishing";
+export const CHARGE_MAGNET_CHANCE = 0.02275;
+
 export type BuyOffer = {
   key: BuyKey;
   label: string;
@@ -508,6 +513,8 @@ export type BuyOffer = {
   costPerHour: number;
   returnPerHour: number;
   netPerHour: number;
+  rewardPerHour: number;
+  rewardText: string;
 };
 export type Result = { sources: Source[]; total: number; info: Record<string, number>; buys: BuyOffer[] };
 
@@ -602,8 +609,8 @@ function computeCore(s: Inputs): Omit<Result, "buys"> {
   const stonks = calculateStonksEvPerHour(p);
   const shards = calculateSkillShardsEvPerHour(p);
   const founderGems = s.founder_supply_drop_on ? calculateFounderGemsPerHour(p) : 0;
-  const chargeMagnet = s.charge_magnets_on ? chests * itemsPerChest * 0.026 * valuePerMagnet : 0;
-  const lbChestEv = lbChests * itemsPerChest * 0.026 * valuePerMagnet;
+  const chargeMagnet = s.charge_magnets_on ? chests * itemsPerChest * CHARGE_MAGNET_CHANCE * valuePerMagnet : 0;
+  const lbChestEv = lbChests * itemsPerChest * CHARGE_MAGNET_CHANCE * valuePerMagnet;
   const bomb10xImpact = bombBase - calculateGemBombGemsPerHour({ ...p, bomb_recharge_10x_min_per_hour: 0 });
   const lb10xEv = total10x > 0 ? bomb10xImpact * (lb10xCounted / total10x) : 0;
   // 10x boost stays in Gem Bombs. Lootbug chest magnets stay in Charge Magnets.
@@ -663,6 +670,31 @@ function buyWeight(key: BuyKey): number {
   return GEM_W.fishing;
 }
 
+function buyReward(s: Inputs, key: BuyKey, buysPerHour: number): { rewardPerHour: number; rewardText: string } {
+  const lm = Math.max(0, s.lootbug_loot_mult);
+  const gs = Math.max(1, Math.min(10, s.game_speed)) * (s.w3_debuff ? 0.7 : 1);
+  const n = (value: number, digits: number) => value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  if (key === "lootbug_buy_chests") {
+    const rewardPerHour = buysPerHour * 3 * lm;
+    return { rewardPerHour, rewardText: `${n(rewardPerHour, 1)} item chests/h` };
+  }
+  if (key === "lootbug_buy_relic") {
+    const rewardPerHour = buysPerHour * 1 * lm;
+    return { rewardPerHour, rewardText: `${n(rewardPerHour, 1)} relic chests/h` };
+  }
+  if (key === "lootbug_buy_arch") {
+    // Wiki base before Ascension. Highest stage is not in ExportStats, so the ascension formula is not applied.
+    const seconds = buysPerHour * 600 * lm;
+    return { rewardPerHour: seconds / 3600, rewardText: `${n(seconds / 3600, 2)} h archaeology/h` };
+  }
+  if (key === "lootbug_buy_fishing") {
+    const rewardPerHour = buysPerHour * 12 * lm;
+    return { rewardPerHour, rewardText: `${n(rewardPerHour, 1)} fishing ticks/h` };
+  }
+  const minutes = (buysPerHour * 2 * lm) / gs;
+  return { rewardPerHour: buysPerHour, rewardText: `${n(buysPerHour, 2)} procs/h · ${n(minutes, 1)} min of 10x/h` };
+}
+
 export function compute(s: Inputs): Result {
   const base = computeCore(s);
   const golden = Math.max(0, Math.min(1, s.lootbug_golden_pct / 100));
@@ -679,14 +711,18 @@ export function compute(s: Inputs): Result {
     const on = computeCore({ ...s, [key]: true });
     const off = computeCore({ ...s, [key]: false });
     const returnPerHour = gemValued ? (on.total - off.total) + costPerHour : 0;
+    const buysPerHour = lootbugsPerHour * (buyWeight(key) / GEM_W.total);
+    const reward = buyReward(s, key, buysPerHour);
     return {
       key,
       label,
       gemValued,
-      buysPerHour: lootbugsPerHour * (buyWeight(key) / GEM_W.total),
+      buysPerHour,
       costPerHour,
       returnPerHour,
       netPerHour: returnPerHour - costPerHour,
+      rewardPerHour: reward.rewardPerHour,
+      rewardText: reward.rewardText,
     };
   });
   return { ...base, buys };

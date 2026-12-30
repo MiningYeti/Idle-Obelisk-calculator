@@ -3,6 +3,7 @@ import { Accordion, BoostDot, CompactNumber, FieldGrid, Help, HintLabel, NumberF
 import { segmentWidths } from "./lib/barSegments";
 import { BOOST_BY_ID, BOOSTS, CHIP_HINTS, boostActive, boostChipsByRow, droneBoostId, type BoostChip } from "./lib/boosts";
 import { bankFillMinutes } from "./lib/checkPanel";
+import { fillSummary, fillTimers } from "./lib/fillTimers";
 import { KEEGAN_DEFAULTS, KEEGAN_SAVE } from "./lib/exampleSave";
 import { fmt } from "./lib/format";
 import { bombBearSpawnMult, compute, effectiveLootbugSpawnRate, incomeAndSpend, SITE_DEFAULTS, type Inputs } from "./lib/gems";
@@ -81,6 +82,12 @@ export default function App() {
   const [buysOpen, setBuysOpen] = useState(() => {
     try { return window.localStorage.getItem("iom-gems-calculator:buys-open") === "1"; } catch { return false; }
   });
+  const [fillOpen, setFillOpen] = useState(() => {
+    try { return window.localStorage.getItem("iom-gems-calculator:fill-open") === "1"; } catch { return false; }
+  });
+  const [rewardsOpen, setRewardsOpen] = useState(() => {
+    try { return window.localStorage.getItem("iom-gems-calculator:buy-rewards-open") === "1"; } catch { return false; }
+  });
   const [debugOpen, setDebugOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const settingsRef = useRef<HTMLTextAreaElement>(null);
@@ -95,6 +102,7 @@ export default function App() {
 
   const result = useMemo(() => compute(inputs), [inputs]);
   const boostChips = useMemo(() => boostChipsByRow(inputs), [inputs]);
+  const fills = useMemo(() => fillTimers(inputs), [inputs]);
   const setNum = (k: NumKey) => (v: number) => setInputs((s) => ({ ...s, [k]: v }));
   const setBool = (k: BoolKey) => (v: boolean) => setInputs((s) => ({ ...s, [k]: v }));
   const setExportBuff = (k: "export_10x_buff" | "export_ice_cream_buff" | "export_chaos_temp_buff" | "export_blue_cow_buff" | "export_lantern_buff") => (v: boolean) => {
@@ -175,8 +183,12 @@ export default function App() {
     setStatus("Reset to generic site defaults.");
   };
 
-  const buysOn = result.buys.filter((buy) => inputs[buy.key]).length;
-  const buysNet = result.buys.filter((buy) => inputs[buy.key]).reduce((sum, buy) => sum + buy.netPerHour, 0);
+  const enabledBuys = result.buys.filter((buy) => inputs[buy.key]);
+  const buysOn = enabledBuys.length;
+  const buysNet = enabledBuys.reduce((sum, buy) => sum + buy.netPerHour, 0);
+  const rewardsSummary = enabledBuys.length
+    ? enabledBuys.map((buy) => buy.rewardText).join(" · ")
+    : "no buys on";
   const total = result.total;
   const split = incomeAndSpend(result.sources, total);
   const visible = result.sources.filter((s) => showAllRows || Math.abs(s.perHour) > 0.005);
@@ -315,6 +327,49 @@ export default function App() {
           {showAllRows ? "Hide zero rows" : "Show all sources"}
         </button>
       </section>
+
+      <details
+        className="accordion"
+        open={fillOpen}
+        onToggle={(event) => {
+          const open = event.currentTarget.open;
+          setFillOpen(open);
+          try { window.localStorage.setItem("iom-gems-calculator:fill-open", open ? "1" : "0"); } catch { /* storage unavailable */ }
+        }}
+      >
+        <summary>
+          <span className="acc-title">When things fill up</span>
+          <span className="acc-summary">{fillSummary(fills)}</span>
+        </summary>
+        <div className="acc-body">
+          <dl className="fill-list">
+            {fills.map((row) => (
+              <div className="fill-block" key={row.key}>
+                <div className="fill-row">
+                  <dt>
+                    {row.label}
+                    <Help text={row.hint} />
+                  </dt>
+                  <dd>
+                    <span className="fill-time">{row.value}</span>
+                    <span className="fill-detail">{row.detail}</span>
+                  </dd>
+                </div>
+                {row.children ? (
+                  <div className="fill-children">
+                    {row.children.map((child) => (
+                      <div className="fill-child" key={child.label}>
+                        <span>{child.label}</span>
+                        <span>{child.value}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ))}
+          </dl>
+        </div>
+      </details>
 
       <details
         className="accordion check-panel"
@@ -469,6 +524,30 @@ export default function App() {
         </summary>
         <div className="acc-body">
         <p className="caption">Gem return is the extra gems from turning the buy on, before its cost. Golden lootbugs already grant the buff for free.</p>
+        <details
+          className="buy-rewards"
+          open={rewardsOpen}
+          onToggle={(event) => {
+            const open = event.currentTarget.open;
+            setRewardsOpen(open);
+            try { window.localStorage.setItem("iom-gems-calculator:buy-rewards-open", open ? "1" : "0"); } catch { /* storage unavailable */ }
+          }}
+        >
+          <summary>
+            <span className="acc-title">Rewards per hour</span>
+            <span className="acc-summary">{rewardsSummary}</span>
+            <Help text={"Includes: item chests, relic chests, archaeology time, fishing ticks, and 10x procs or minutes from the buys that are on, using the current shop weights, buy rate, and loot multiplier.\nNot included: gem cost, golden free rolls already counted in the hourly rates, and buys that are off."} />
+          </summary>
+          <dl className="fill-list">
+            {enabledBuys.length === 0 ? <p className="caption">Turn a buy on to see what it gives per hour.</p> : null}
+            {enabledBuys.map((buy) => (
+              <div className="fill-row" key={buy.key}>
+                <dt>{buy.label}</dt>
+                <dd><span className="fill-time">{buy.rewardText}</span></dd>
+              </div>
+            ))}
+          </dl>
+        </details>
         <div className="buy-list">
           {result.buys.map((buy) => (
             <div className="buy-row" key={buy.key}>
@@ -712,12 +791,12 @@ const ROW_HINTS: Record<string, string> = {
   founder: "Includes: gems from Founder supply drops.\nNot included: Charge Magnets and the lobster jackpot.",
   lobster: "Includes: the supply-drop jackpot that fills the freebie bank.\nNot included: regular Founder drop gems.",
   bombs: "Includes: gem bomb hits and golden-lootbug cherry charges.\nNot included: Frogger bombs, Charge Magnets.",
-  magnet: "Includes: Charge Magnet gems from item chests.\nNot included: the chest items themselves.",
+  magnet: "Includes: Charge Magnet gems from item chests at 2.275% per item.\nNot included: the chest items themselves.",
   lootbug: "Includes: gems you get directly from lootbugs, including Bomb Bear's extra spawns.\nNot included: buy costs (Lootbug buys), golden cherry charges (Gem Bombs).",
   lootbug_buys: "Includes: spend on 10x, relic, archaeology, fishing, and chest buys.\nNot included: direct lootbug gems, golden lootbugs (free).",
   lootfrog: "Includes: gem value of Lootfrogs while Frogger is fueled.\nNot included: Frogger bombs and fuel.",
   frogger_bombs: "Includes: extra gem bombs fired by Frogger.\nNot included: Lootfrog gems and Frogger fuel.",
-  fuel: "Includes: gem cost of fueled drones, such as Elixir, Bomb Bear, and Starburst.\nNot included: the gem gains those drones add.",
+  fuel: "Includes: gem cost of fueled drones. Starburst lasts 140s + 7s per grade, Chain Bomber 220s + 11s, Veinseeker 160s + 8s.\nNot included: the gem gains those drones add.",
   extra: "Includes: manual gems per hour from Overrides.\nNot included: any calculated row.",
 };
 

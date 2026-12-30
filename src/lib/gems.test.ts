@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { KEEGAN_DEFAULTS, KEEGAN_IMPORT, KEEGAN_SAVE } from "./exampleSave";
-import { CHARGE_MAGNET_CHANCE, compute, cratesPerSupplyDrop, DRONE_FUELS, incomeAndSpend, SITE_DEFAULTS } from "./gems";
-import { fillTimers } from "./fillTimers";
+import { CHARGE_MAGNET_CHANCE, compute, cratesPerSupplyDrop, DRONE_FUELS, effectiveLootbugSpawnRate, incomeAndSpend, SITE_DEFAULTS } from "./gems";
+import { bomb10xFactor, bombFillHours, fillTimers, gameSpeedForTimers } from "./fillTimers";
 import keeganSaveNew from "./keegan_save_new.json";
 import ownerSave from "./owner_save.json";
 import { importSave, parseSaveText } from "./save";
@@ -769,6 +769,37 @@ describe("fill timers and lootbug buy rewards", () => {
     expect(fillTimers({ ...KEEGAN_DEFAULTS, lootbug_bank_cap: 0 }).find((row) => row.key === "lootbug")?.value).toBe("Cap unknown");
     expect(fillTimers({ ...KEEGAN_DEFAULTS, bomb_capacity: 0 }).find((row) => row.key === "bombs")?.value).toBe("Cap unknown");
     expect(fillTimers({ ...KEEGAN_DEFAULTS, vip_level: 3 }).find((row) => row.key === "supply")?.value).toBe("0:56");
+  });
+
+  it("ties each fill timer to the same rates the income rows use", () => {
+    const s = KEEGAN_DEFAULTS;
+    const rows = fillTimers(s);
+    const gs = gameSpeedForTimers(s);
+    const freebie = rows.find((row) => row.key === "freebie")!;
+    expect(freebie.hours).toBeCloseTo(s.banked_freebies_cap * (s.freebie_timer_sec / gs) / 3600, 8);
+    expect(freebie.hours).toBeCloseTo(s.banked_freebies_cap / compute(s).info.freebiesPerHour, 8);
+
+    const lootbug = rows.find((row) => row.key === "lootbug")!;
+    expect(lootbug.hours).toBeCloseTo((s.lootbug_bank_cap + 1) * (20 / effectiveLootbugSpawnRate(s) / gs) / 60, 8);
+
+    const supply = rows.find((row) => row.key === "supply")!;
+    const faster = fillTimers({ ...s, game_speed: s.game_speed * 2 }).find((row) => row.key === "supply")!;
+    expect(supply.hours).toBeCloseTo(56 / 60, 8);
+    expect(faster.hours).toBeCloseTo(supply.hours!, 8);
+    expect(fillTimers({ ...s, game_speed: s.game_speed * 2 }).find((row) => row.key === "freebie")!.hours).toBeCloseTo(freebie.hours! / 2, 8);
+
+    const bombs = rows.find((row) => row.key === "bombs")!;
+    const gemHours = bombFillHours(s, s.gem_recharge_s, s.gem_card);
+    expect(bombs.hours).toBeCloseTo(gemHours, 8);
+    expect(bombs.value).toBe("27:23");
+    const noTenX = { ...s, elixir_on: false, elixir_fueled: false, lootbug_buy_10x: false };
+    expect(bombFillHours(noTenX, noTenX.gem_recharge_s, 0)).toBeCloseTo(s.bomb_capacity * s.gem_recharge_s / gs / 3600, 6);
+    expect(bombFillHours({ ...s, gem_card: 3 }, s.gem_recharge_s, 3)).toBeCloseTo(gemHours / 3, 8);
+    expect(bombFillHours({ ...s, chaos_100: false }, s.gem_recharge_s, 0)).toBeCloseTo(gemHours * 2, 6);
+    expect(bomb10xFactor(s)).toBeCloseTo(1 + 9 * (compute(s).info.total10x / 60), 8);
+    expect(bombs.hint).toContain("game speed");
+    expect(bombs.hint).toContain("Chaos");
+    expect(bombs.hint).toContain("10x");
   });
 
   it("shows enabled buy rewards from the current shop weights", () => {

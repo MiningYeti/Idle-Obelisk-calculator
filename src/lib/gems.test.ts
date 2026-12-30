@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { KEEGAN_DEFAULTS, KEEGAN_IMPORT, KEEGAN_SAVE } from "./exampleSave";
 import { CHARGE_MAGNET_CHANCE, compute, cratesPerSupplyDrop, DRONE_FUELS, effectiveLootbugSpawnRate, incomeAndSpend, SITE_DEFAULTS } from "./gems";
-import { bomb10xFactor, bombFillHours, fillTimers, gameSpeedForTimers } from "./fillTimers";
+import { bomb10xFactor, bombCapacity, bombFillHours, fillTimers, formatHmm, gameSpeedForTimers } from "./fillTimers";
 import keeganSaveNew from "./keegan_save_new.json";
 import ownerSave from "./owner_save.json";
 import { importSave, parseSaveText } from "./save";
@@ -30,24 +30,27 @@ describe("KEEGAN_SAVE known results", () => {
     expect(KEEGAN_DEFAULTS.battery_card).toBe(3);
     expect(KEEGAN_DEFAULTS.d20_card).toBe(3);
     expect(KEEGAN_DEFAULTS.vip_level).toBe(5);
+    expect(KEEGAN_DEFAULTS.founder_supply_drop_on).toBe(true);
   });
 
-  it("Load example preset turns on Keegan lootbug buys, Polychrome cards, and VIP 5", () => {
+  it("Load example preset turns on Keegan lootbug buys, Polychrome cards, Founder supply drops, and VIP 5", () => {
     expect(KEEGAN_DEFAULTS.lootbug_buy_10x).toBe(true);
     expect(KEEGAN_DEFAULTS.lootbug_buy_relic).toBe(true);
     expect(KEEGAN_DEFAULTS.lootbug_buy_arch).toBe(true);
     expect(KEEGAN_DEFAULTS.lootbug_buy_fishing).toBe(true);
     expect(KEEGAN_DEFAULTS.gem_card).toBe(3);
     expect(KEEGAN_DEFAULTS.vip_level).toBe(5);
-    const imported = importSave(KEEGAN_SAVE, { ...SITE_DEFAULTS, gem_card: 1, vip_level: 2 });
+    expect(KEEGAN_DEFAULTS.founder_supply_drop_on).toBe(true);
+    const imported = importSave(KEEGAN_SAVE, { ...SITE_DEFAULTS, gem_card: 1, vip_level: 2, founder_supply_drop_on: false });
     expect(imported.inputs.gem_card).toBe(1);
     expect(imported.inputs.vip_level).toBe(2);
+    expect(imported.inputs.founder_supply_drop_on).toBe(false);
   });
 
-  it("totals about 1,331.0 gems/hr with Frogger off, banked Chaos Totem, Polychrome cards, and VIP 5", () => {
+  it("totals about 1,440.6 gems/hr with Frogger off, banked Chaos Totem, Polychrome cards, Founder supply drops, and VIP 5", () => {
     const result = compute(KEEGAN_DEFAULTS);
     expect(KEEGAN_DEFAULTS.chaos_100).toBe(true);
-    expect(result.total).toBeCloseTo(1331.05, 1);
+    expect(result.total).toBeCloseTo(1440.61, 1);
     expect(source(result, "lootfrog")).toBeUndefined();
   });
 
@@ -62,7 +65,7 @@ describe("KEEGAN_SAVE known results", () => {
     const forced = { ...KEEGAN_DEFAULTS, frogger_fueled: true, frogger_on: true, lootfrogs_unlocked: true };
     const result = compute(forced);
     expect(source(result, "lootfrog")?.perHour).toBeCloseTo(122.24, 1);
-    expect(result.total).toBeCloseTo(1621.39, 1);
+    expect(result.total).toBeCloseTo(1730.95, 1);
   });
 });
 
@@ -778,11 +781,18 @@ describe("fill timers and lootbug buy rewards", () => {
     expect(bombs.value).toMatch(/^\d+:\d{2}$/);
     expect(bombs.children).toHaveLength(4);
     const lootbugFallback = fillTimers({ ...KEEGAN_DEFAULTS, lootbug_bank_cap: 0 }).find((row) => row.key === "lootbug")!;
-    const bombFallback = fillTimers({ ...KEEGAN_DEFAULTS, bomb_capacity: 0 }).find((row) => row.key === "bombs")!;
+    const bombFallbackSettings = { ...KEEGAN_DEFAULTS, bomb_capacity: 0 };
+    const bombFallback = fillTimers(bombFallbackSettings).find((row) => row.key === "bombs")!;
     expect(lootbugFallback.value).toMatch(/^\d+:\d{2}$/);
     expect(lootbugFallback.detail).toContain("(default cap)");
+    expect(bombCapacity(bombFallbackSettings)).toEqual({ cap: 110, fallback: true });
+    expect(bombFallback.hours).toBeCloseTo(bombFillHours(bombFallbackSettings, bombFallbackSettings.gem_recharge_s, bombFallbackSettings.gem_card), 8);
+    expect(bombFallback.hours).toBeGreaterThan(0);
+    expect(bombFallback.value).not.toBe("0:00");
     expect(bombFallback.value).toMatch(/^\d+:\d{2}$/);
     expect(bombFallback.detail).toContain("(default cap)");
+    expect(bombFallback.detail).toContain("110");
+    expect(formatHmm(3.75 / 3600)).toBe("0:01");
     expect(fillTimers({ ...KEEGAN_DEFAULTS, vip_level: 3 }).find((row) => row.key === "supply")?.value).toBe("0:56");
   });
 
@@ -812,8 +822,20 @@ describe("fill timers and lootbug buy rewards", () => {
     const oldRows = fillTimers(restoredOld.inputs);
     expect(oldRows.find((row) => row.key === "lootbug")?.value).toMatch(/^\d+:\d{2}$/);
     expect(oldRows.find((row) => row.key === "bombs")?.value).toMatch(/^\d+:\d{2}$/);
+    expect(oldRows.find((row) => row.key === "bombs")?.value).not.toBe("0:00");
+    expect(oldRows.find((row) => row.key === "bombs")!.hours).toBeGreaterThan(0);
     expect(oldRows.find((row) => row.key === "lootbug")?.detail).toContain("(default cap)");
     expect(oldRows.find((row) => row.key === "bombs")?.detail).toContain("(default cap)");
+
+    const missingRecharge = fillTimers({
+      ...restoredOld.inputs,
+      gem_recharge_s: 0,
+      cherry_recharge_s: 0,
+      battery_recharge_s: 0,
+      d20_recharge_s: 0,
+    }).find((row) => row.key === "bombs")!;
+    expect(missingRecharge.value).not.toBe("0:00");
+    expect(missingRecharge.hours).toBeGreaterThan(0);
 
     const restoredFromSave = migrateFillCaps(restoredOld.inputs, KEEGAN_SAVE);
     expect(restoredFromSave.migrated).toBe(true);

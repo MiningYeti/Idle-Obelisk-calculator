@@ -1,7 +1,7 @@
 import { bombBearSpawnMult, SITE_DEFAULTS, type Inputs } from "./gems";
 
 export const STORE_KEY = "iom-gems-calculator:v1";
-export const STORE_SCHEMA = 6;
+export const STORE_SCHEMA = 7;
 
 export type StoredReport = { found: string[]; missing: string[]; notes: string[]; version?: string };
 export type Stored = { inputs: Inputs; savedAt?: string; version?: string; report?: StoredReport | null; migrated?: boolean; schemaVersion?: number };
@@ -50,6 +50,12 @@ export function effectiveBombRechargeSpeed(exported: number, tenX: boolean, iceC
   if (iceCream) speed /= 2.5;
   if (chaosTemp) speed /= 2;
   return speed;
+}
+
+export function chaosInRechargeAfterExportToggle(inputs: Inputs): boolean {
+  if (!(inputs.bomb_recharge_export_speed > 0)) return inputs.chaos_in_recharge;
+  if (inputs.export_chaos_temp_buff) return false;
+  return inputs.export_chaos_banked_detected || inputs.chaos_in_recharge;
 }
 
 export function applyExportRechargeBuffs(inputs: Inputs): Inputs {
@@ -123,6 +129,13 @@ export function migrateChaosDefault(inputs: Inputs, schemaVersion: number, raw?:
   return { inputs: { ...inputs, chaos_100: true }, migrated: inputs.chaos_100 !== true };
 }
 
+export function migrateChaosInRecharge(inputs: Inputs, schemaVersion: number): { inputs: Inputs; migrated: boolean } {
+  if (schemaVersion >= 7) return { inputs, migrated: false };
+  const chaos_in_recharge = inputs.export_chaos_banked_detected
+    || (!inputs.export_chaos_temp_buff && !(inputs.bomb_recharge_export_speed > 0));
+  return { inputs: { ...inputs, chaos_in_recharge }, migrated: inputs.chaos_in_recharge !== chaos_in_recharge };
+}
+
 export function migrateFounderSupply(inputs: Inputs, schemaVersion: number, raw?: unknown): { inputs: Inputs; migrated: boolean } {
   if (schemaVersion >= 6) return { inputs, migrated: false };
   const values = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
@@ -142,7 +155,8 @@ export function migrateStoredInputs(inputs: Inputs, schemaVersion: number, raw?:
   const cherry = migrateCherryBuy(rows.inputs, schemaVersion, raw);
   const founder = migrateFounderSupply(cherry.inputs, schemaVersion, raw);
   const chaos = migrateChaosDefault(founder.inputs, schemaVersion, raw);
-  return { inputs: chaos.inputs, migrated: recharge.migrated || bear.migrated || rows.migrated || cherry.migrated || founder.migrated || chaos.migrated };
+  const chaosRecharge = migrateChaosInRecharge(chaos.inputs, schemaVersion);
+  return { inputs: chaosRecharge.inputs, migrated: recharge.migrated || bear.migrated || rows.migrated || cherry.migrated || founder.migrated || chaos.migrated || chaosRecharge.migrated };
 }
 
 export function migrateBombRecharge(inputs: Inputs, schemaVersion: number): { inputs: Inputs; migrated: boolean } {

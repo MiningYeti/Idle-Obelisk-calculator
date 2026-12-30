@@ -36,7 +36,8 @@ describe("boost chip attribution", () => {
       }
       expect(chips.bombs?.some((chip) => chip.id === "base")).toBe(true);
       expect(chips.bombs?.some((chip) => chip.id === "cards")).toBe(false);
-      expect(chips.lootbug?.some((chip) => chip.id === "other")).toBe(true);
+      expect(chips.lootbug?.some((chip) => chip.id === "base")).toBe(true);
+      expect(chips.lootbug_buys?.some((chip) => chip.id === "other" && chip.label === "Base buys")).toBe(true);
       expect(chips.fuel?.length).toBeGreaterThan(0);
       expect(chips.founder?.some((chip) => chip.id === "founder")).not.toBe(true);
     }
@@ -59,12 +60,37 @@ describe("boost chip attribution", () => {
       bomb_bear_fueled: false,
       bear_on_fueled_cost: false,
       lootbug_buy_10x: false,
-      gem_recharge_s: settings.gem_recharge_s * 2,
-      cherry_recharge_s: settings.cherry_recharge_s * 2,
-      battery_recharge_s: settings.battery_recharge_s * 2,
-      d20_recharge_s: settings.d20_recharge_s * 2,
     });
     expect(base?.perHour).toBeCloseTo(withoutBoosts.sources.find((source) => source.key === "bombs")!.perHour, 6);
     expect(base?.hint).toContain("recharge cards");
+    expect(base?.hint).toContain("Chaos Totem");
+    expect(chips.bombs?.some((chip) => chip.id === "chaos")).toBe(false);
+  });
+
+  it("keeps Freebie gems unchanged when Chaos Totem is toggled", () => {
+    const on = compute(hisSettings());
+    const off = compute({ ...hisSettings(), chaos_100: false });
+    expect(off.sources.find((source) => source.key === "freebie")?.perHour).toBeCloseTo(on.sources.find((source) => source.key === "freebie")!.perHour, 6);
+    expect(off.sources.find((source) => source.key === "bombs")!.perHour).toBeLessThan(on.sources.find((source) => source.key === "bombs")!.perHour);
+  });
+
+  it("folds the 10x buy cost into Lootbug buys and matches the worth-it net", () => {
+    const settings = hisSettings();
+    const chips = boostChipsByRow(settings);
+    const income = compute(settings).sources.find((source) => source.key === "lootbug")!;
+    const buys = compute(settings).sources.find((source) => source.key === "lootbug_buys")!;
+    expect(income.perHour).toBeGreaterThan(0);
+    expect(buys.perHour).toBeLessThan(0);
+    expect(chips.lootbug?.some((chip) => chip.id === "lootbug10x")).toBe(false);
+    expect(chips.lootbug_buys?.some((chip) => chip.id === "lootbug10x")).toBe(false);
+    expect(chips.lootbug_buys?.some((chip) => chip.id === "other" && chip.label === "Base buys")).toBe(true);
+    expect(chipSum(chips, "lootbug")).toBeCloseTo(income.perHour, 6);
+    expect(chipSum(chips, "lootbug_buys")).toBeCloseTo(buys.perHour, 6);
+    expect(income.perHour + buys.perHour).toBeCloseTo(compute(settings).info.lbGems - compute(settings).info.lbCost, 6);
+    const tenX = chips.bombs?.find((chip) => chip.id === "lootbug10x");
+    const buy = compute(settings).buys.find((offer) => offer.key === "lootbug_buy_10x")!;
+    expect(tenX?.hint).toContain(`−${buy.costPerHour.toFixed(1)}/h`);
+    expect(tenX?.hint).toContain(`${buy.netPerHour >= 0 ? "+" : "−"}${Math.abs(buy.netPerHour).toFixed(1)}/h`);
+    expect(chips.bombs?.some((chip) => chip.id === "lootbug10x")).toBe(true);
   });
 });

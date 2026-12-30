@@ -5,10 +5,10 @@ import { BOOST_BY_ID, BOOSTS, CHIP_HINTS, boostActive, boostChipsByRow, droneBoo
 import { bankFillMinutes } from "./lib/checkPanel";
 import { KEEGAN_DEFAULTS, KEEGAN_SAVE } from "./lib/exampleSave";
 import { fmt } from "./lib/format";
-import { bombBearSpawnMult, compute, effectiveLootbugSpawnRate, SITE_DEFAULTS, type Inputs } from "./lib/gems";
+import { bombBearSpawnMult, compute, effectiveLootbugSpawnRate, incomeAndSpend, SITE_DEFAULTS, type Inputs } from "./lib/gems";
 import { checkAgainstGameRows } from "./lib/checkPanel";
 import { detectedExportBuffSummary, encodeSettings, importSave, isSettingsCode, type ImportReport } from "./lib/save";
-import { applyExportCorrections, loadStored, saveStored } from "./lib/storage";
+import { applyExportCorrections, chaosInRechargeAfterExportToggle, loadStored, saveStored } from "./lib/storage";
 
 type NumKey = { [K in keyof Inputs]: Inputs[K] extends number ? K : never }[keyof Inputs];
 type BoolKey = { [K in keyof Inputs]: Inputs[K] extends boolean ? K : never }[keyof Inputs];
@@ -98,7 +98,10 @@ export default function App() {
   const setNum = (k: NumKey) => (v: number) => setInputs((s) => ({ ...s, [k]: v }));
   const setBool = (k: BoolKey) => (v: boolean) => setInputs((s) => ({ ...s, [k]: v }));
   const setExportBuff = (k: "export_10x_buff" | "export_ice_cream_buff" | "export_chaos_temp_buff" | "export_blue_cow_buff" | "export_lantern_buff") => (v: boolean) => {
-    setInputs((s) => applyExportCorrections({ ...s, [k]: v }));
+    setInputs((s) => {
+      const next = applyExportCorrections({ ...s, [k]: v });
+      return k === "export_chaos_temp_buff" ? { ...next, chaos_in_recharge: chaosInRechargeAfterExportToggle(next) } : next;
+    });
   };
 
   const applyText = (text: string) => {
@@ -175,6 +178,7 @@ export default function App() {
   const buysOn = result.buys.filter((buy) => inputs[buy.key]).length;
   const buysNet = result.buys.filter((buy) => inputs[buy.key]).reduce((sum, buy) => sum + buy.netPerHour, 0);
   const total = result.total;
+  const split = incomeAndSpend(result.sources, total);
   const visible = result.sources.filter((s) => showAllRows || Math.abs(s.perHour) > 0.005);
   const gains = visible.filter((s) => s.perHour >= 0).sort((a, b) => b.perHour - a.perHour);
   const costs = visible.filter((s) => s.perHour < 0).sort((a, b) => a.perHour - b.perHour);
@@ -262,16 +266,24 @@ export default function App() {
             <div className="headline-value secondary">{fmt(total * 24, 0)}</div>
             <div className="headline-label">gems / day</div>
           </div>
+          <p className="headline-split">
+            <span className="income">{fmt(split.incomeShown, 1)} income</span>
+            <span>−</span>
+            <span className="spend">{fmt(split.spendShown, 1)} spent</span>
+            <span>=</span>
+            <span>{fmt(split.totalShown, 1)} net /h</span>
+            <Help text={"Includes: every positive row, including Lootbugs, minus Lootbug buys and drone fuel.\nNot included: nothing outside the rows. The result equals gems/hour."} />
+          </p>
         </div>
         <div className="boost-legend" aria-label="Boost source colors">
-          {BOOSTS.filter((boost) => boost.id !== "cards" && (["elixir", "bear", "lootbug10x", "lootbugChests", "chaos", "founder", "frogger"].includes(boost.id) || boostActive(inputs, boost.id))).map((boost) => (
+          {BOOSTS.filter((boost) => boost.id !== "cards" && boost.id !== "chaos" && (["elixir", "bear", "lootbug10x", "lootbugChests", "founder", "frogger"].includes(boost.id) || boostActive(inputs, boost.id))).map((boost) => (
             <span className="boost-legend-item" key={boost.id}>
               <BoostDot color={boost.color} label={boost.label} />
               {boost.label}
             </span>
           ))}
           <span className="boost-legend-item"><BoostDot color="#7dd3c7" label="Base" />Base</span>
-          <span className="boost-legend-item"><BoostDot color="#9aabbc" label="Other buys" />Other buys</span>
+          <span className="boost-legend-item"><BoostDot color="#9aabbc" label="Base buys" />Base buys</span>
         </div>
         <p className="caption boost-note">Chips split each row between the things that boost it and add up to the row.</p>
         <div className="breakdown">
@@ -409,7 +421,7 @@ export default function App() {
                 label="Chaos Totem always running"
                 value={inputs.chaos_100}
                 onChange={setBool("chaos_100")}
-                hint="On when recharge times already include Chaos Totem. Import turns this on when Chaos is banked, and when the save does not say."
+                hint="Chaos Totem is treated as always running and is included in Gem Bombs Base. Turn this off to remove Chaos from bomb recharge."
                 boostColor={BOOST_BY_ID.chaos.color}
                 boostLabel="Chaos Totem"
               />
@@ -693,19 +705,20 @@ export default function App() {
 }
 
 const ROW_HINTS: Record<string, string> = {
-  freebie: "Gems from freebie claims, including jackpots and instant refreshes.",
-  stonks: "Extra gems from Stonks procs on freebie claims.",
-  shards: "Skill shards from freebies, counted at 12.5 gems each.",
-  gifts: "Gem value of gifts from the Statue of Soprano.",
-  founder: "Gems from Founder supply drops.",
-  lobster: "A supply-drop jackpot that fills the freebie bank.",
-  bombs: "Gems from bomb hits, including cherry charges from golden lootbugs.",
-  magnet: "Gems from Charge Magnets found in item chests.",
-  lootbug: "Gems from lootbugs minus the gems spent on the lootbug buys you have on.",
-  lootfrog: "Gem value of lootfrogs spawned while Frogger is fueled.",
-  frogger_bombs: "Extra gem bombs fired by the Frogger drone.",
-  fuel: "Gems spent keeping fueled drones running, such as Elixir, Bomb Bear, and Starburst.",
-  extra: "Manual gems per hour from the Overrides field.",
+  freebie: "Includes: freebie claim gems, jackpots, and instant refreshes.\nNot included: Stonks, skill shards, gifts.",
+  stonks: "Includes: extra gems from Stonks procs on freebie claims.\nNot included: the base freebie gems.",
+  shards: "Includes: skill shards from freebies, at 12.5 gems each.\nNot included: freebie gem rolls.",
+  gifts: "Includes: gem value of Statue of Soprano gifts.\nNot included: freebie claims.",
+  founder: "Includes: gems from Founder supply drops.\nNot included: Charge Magnets and the lobster jackpot.",
+  lobster: "Includes: the supply-drop jackpot that fills the freebie bank.\nNot included: regular Founder drop gems.",
+  bombs: "Includes: gem bomb hits and golden-lootbug cherry charges.\nNot included: Frogger bombs, Charge Magnets.",
+  magnet: "Includes: Charge Magnet gems from item chests.\nNot included: the chest items themselves.",
+  lootbug: "Includes: gems you get directly from lootbugs, including Bomb Bear's extra spawns.\nNot included: buy costs (Lootbug buys), golden cherry charges (Gem Bombs).",
+  lootbug_buys: "Includes: spend on 10x, relic, archaeology, fishing, and chest buys.\nNot included: direct lootbug gems, golden lootbugs (free).",
+  lootfrog: "Includes: gem value of Lootfrogs while Frogger is fueled.\nNot included: Frogger bombs and fuel.",
+  frogger_bombs: "Includes: extra gem bombs fired by Frogger.\nNot included: Lootfrog gems and Frogger fuel.",
+  fuel: "Includes: gem cost of fueled drones, such as Elixir, Bomb Bear, and Starburst.\nNot included: the gem gains those drones add.",
+  extra: "Includes: manual gems per hour from Overrides.\nNot included: any calculated row.",
 };
 
 function SourceBar({

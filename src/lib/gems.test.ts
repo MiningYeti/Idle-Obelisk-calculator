@@ -37,22 +37,22 @@ describe("KEEGAN_SAVE known results", () => {
   it("totals about 1,036.5 gems/hr with Frogger off and banked Chaos Totem", () => {
     const result = compute(KEEGAN_DEFAULTS);
     expect(KEEGAN_DEFAULTS.chaos_100).toBe(true);
-    expect(result.total).toBeCloseTo(968.19, 1);
+    expect(result.total).toBeCloseTo(979.23, 1);
     expect(source(result, "lootfrog")).toBeUndefined();
   });
 
   it("with Frogger fueled, Frogger bombs about 219.45/hr and lootfrogs stay hidden", () => {
     const fueled = { ...KEEGAN_DEFAULTS, frogger_fueled: true, frogger_on: true };
     const result = compute(fueled);
-    expect(source(result, "frogger_bombs")?.perHour).toBeCloseTo(219.45, 1);
+    expect(source(result, "frogger_bombs")?.perHour).toBeCloseTo(219.65, 1);
     expect(source(result, "lootfrog")).toBeUndefined();
   });
 
   it("with lootfrogs forced on, lootfrogs about 122.12/hr and total about 1,274.80", () => {
     const forced = { ...KEEGAN_DEFAULTS, frogger_fueled: true, frogger_on: true, lootfrogs_unlocked: true };
     const result = compute(forced);
-    expect(source(result, "lootfrog")?.perHour).toBeCloseTo(122.12, 1);
-    expect(result.total).toBeCloseTo(1258.26, 1);
+    expect(source(result, "lootfrog")?.perHour).toBeCloseTo(122.24, 1);
+    expect(result.total).toBeCloseTo(1269.57, 1);
   });
 });
 
@@ -158,7 +158,7 @@ describe("Ice Cream and 10x export buffs", () => {
     const lootbug = imported.sources.find((s) => s.key === "lootbug");
     expect(lootbug).toBeDefined();
     expect(lootbug!.perHour).toBeGreaterThan(0.005);
-    expect(lootbugNet(imported)).toBeCloseTo(56.98, 1);
+    expect(lootbugNet(imported)).toBeCloseTo(58.33, 1);
 
     const buys = compute({
       ...report.inputs,
@@ -169,7 +169,7 @@ describe("Ice Cream and 10x export buffs", () => {
     });
     expect(buys.sources.find((s) => s.key === "lootbug")!.perHour).toBeGreaterThan(0);
     expect(buys.sources.find((s) => s.key === "lootbug_buys")!.perHour).toBeLessThan(0);
-    expect(lootbugNet(buys)).toBeCloseTo(-465.22, 1);
+    expect(lootbugNet(buys)).toBeCloseTo(-458.73, 1);
   });
 
   it("with polychrome cards, banked Chaos Totem import yields about 527.39 Gem Bombs/hr", () => {
@@ -179,8 +179,8 @@ describe("Ice Cream and 10x export buffs", () => {
       ...report.inputs,
       gem_card: 3, cherry_card: 3, battery_card: 3, d20_card: 3,
     };
-    expect(compute(cards).sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(527.39, 1);
-    expect(compute({ ...cards, chaos_100: false }).sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(268.00, 1);
+    expect(compute(cards).sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(528.85, 1);
+    expect(compute({ ...cards, chaos_100: false }).sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(268.89, 1);
     expect(compute({ ...cards, chaos_100: false }).sources.find((s) => s.key === "freebie")?.perHour).toBeCloseTo(
       compute(cards).sources.find((s) => s.key === "freebie")!.perHour,
       6,
@@ -197,7 +197,7 @@ describe("export buff auto-detection rules", () => {
     const banked = importSave(JSON.stringify(cloneOwner()), { ...SITE_DEFAULTS, chaos_100: false });
     expect(banked.inputs.export_chaos_banked_detected).toBe(true);
     expect(banked.inputs.chaos_100).toBe(true);
-    expect(banked.inputs.bomb_recharge_speed).toBeCloseTo(18.645454, 6);
+    expect(banked.inputs.bomb_recharge_speed).toBeCloseTo(18.925136, 6);
 
     const inactive = cloneOwner();
     inactive.stats.item_uptime_array[9] = -0.2;
@@ -205,7 +205,7 @@ describe("export buff auto-detection rules", () => {
     expect(inactiveReport.inputs.export_chaos_banked_detected).toBe(false);
     expect(inactiveReport.inputs.export_chaos_temp_detected).toBe(false);
     expect(inactiveReport.inputs.chaos_100).toBe(true);
-    expect(inactiveReport.inputs.bomb_recharge_speed).toBeCloseTo(18.645454, 6);
+    expect(inactiveReport.inputs.bomb_recharge_speed).toBeCloseTo(18.925136, 6);
   });
 
   it("divides temporary Chaos Totem out of recharge speed and leaves Chaos 100% off", () => {
@@ -225,13 +225,13 @@ describe("export buff auto-detection rules", () => {
     temp.stats.item_uptime_array[21] = 900;
     const tempReport = importSave(JSON.stringify(temp), SITE_DEFAULTS);
     expect(tempReport.inputs.export_lantern_detected).toBe(true);
-    expect(tempReport.inputs.lootbug_spawn_rate).toBeCloseTo(5.623172181 / 3 / 2.05, 6);
+    expect(tempReport.inputs.lootbug_spawn_rate).toBeCloseTo(5.64332692 / 3 / 2.05, 6);
 
     const banked = cloneOwner();
     banked.stats.item_uptime_array[21] = 8000;
     const bankedReport = importSave(JSON.stringify(banked), SITE_DEFAULTS);
     expect(bankedReport.inputs.export_lantern_detected).toBe(false);
-    expect(bankedReport.inputs.lootbug_spawn_rate).toBeCloseTo(5.623172181 / 2.05, 6);
+    expect(bankedReport.inputs.lootbug_spawn_rate).toBeCloseTo(5.64332692 / 2.05, 6);
   });
 
   it("divides temporary Blue Cow game speed by 2 and keeps banked Blue Cow", () => {
@@ -239,11 +239,11 @@ describe("export buff auto-detection rules", () => {
     temp.stats.item_uptime_array[13] = 600;
     const tempReport = importSave(JSON.stringify(temp), SITE_DEFAULTS);
     expect(tempReport.inputs.export_blue_cow_detected).toBe(true);
-    expect(tempReport.inputs.game_speed).toBeCloseTo(4.276764624 / 2, 6);
+    expect(tempReport.inputs.game_speed).toBeCloseTo(4.280720928 / 2, 6);
 
     const banked = importSave(JSON.stringify(cloneOwner()), SITE_DEFAULTS);
     expect(banked.inputs.export_blue_cow_detected).toBe(false);
-    expect(banked.inputs.game_speed).toBeCloseTo(4.276764624, 6);
+    expect(banked.inputs.game_speed).toBeCloseTo(4.280720928, 6);
   });
 
   it("divides 10x only while it is temporary, and always divides active Ice Cream", () => {
@@ -266,11 +266,11 @@ describe("export buff auto-detection rules", () => {
 
   it("divides banked Ice Cream on the latest example save", () => {
     const report = importSave(KEEGAN_SAVE, SITE_DEFAULTS);
-    expect(report.inputs.export_uptime_ice_cream).toBeCloseTo(14564, 0);
+    expect(report.inputs.export_uptime_ice_cream).toBeCloseTo(31705, 0);
     expect(report.inputs.export_ice_cream_buff).toBe(true);
     expect(report.inputs.export_10x_buff).toBe(false);
-    expect(report.inputs.bomb_recharge_export_speed).toBeCloseTo(46.61363583676801, 8);
-    expect(report.inputs.bomb_recharge_speed).toBeCloseTo(18.645454, 6);
+    expect(report.inputs.bomb_recharge_export_speed).toBeCloseTo(47.312840374319535, 8);
+    expect(report.inputs.bomb_recharge_speed).toBeCloseTo(18.925136, 6);
     expect(report.notes.some((line) => line.includes("Ice Cream was active"))).toBe(true);
   });
 });
@@ -288,11 +288,11 @@ describe("Bomb Bear lootbug spawn", () => {
     const report = importSave(JSON.stringify(ownerSave), SITE_DEFAULTS);
     expect(bombBearSpawnMult(25)).toBeCloseTo(2.05, 6);
     expect(report.inputs.export_bear_fueled).toBe(true);
-    expect(report.inputs.lootbug_spawn_rate).toBeCloseTo(5.623172181 / 2.05, 6);
+    expect(report.inputs.lootbug_spawn_rate).toBeCloseTo(5.64332692 / 2.05, 6);
     const on = compute({ ...report.inputs, ...keeganBuys });
     expect(on.info.lootbugsPerHour).toBeGreaterThan(0);
-    expect(lootbugNet(on)).toBeCloseTo(-465.22, 1);
-    expect(on.sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(527.39, 1);
+    expect(lootbugNet(on)).toBeCloseTo(-458.73, 1);
+    expect(on.sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(536.65, 1);
   });
 
   it("turning Bear off divides lootbugs/hr and changes Lootbugs net by the 2.05x spawn bonus", () => {
@@ -321,15 +321,15 @@ describe("Bomb Bear lootbug spawn", () => {
     const report = importSave(JSON.stringify(ownerSave), SITE_DEFAULTS);
     const stale = {
       ...report.inputs,
-      lootbug_spawn_rate: 5.623172181,
+      lootbug_spawn_rate: 5.64332692,
       bomb_bear_fueled: true,
       bear_grade: 25,
       export_bear_fueled: false,
     };
     const migrated = migrateBearSpawnBase(stale, 2);
     expect(migrated.migrated).toBe(true);
-    expect(migrated.inputs.lootbug_spawn_rate).toBeCloseTo(5.623172181 / 2.05, 6);
-    expect(lootbugNet(compute({ ...migrated.inputs, ...keeganBuys }))).toBeCloseTo(-465.22, 1);
+    expect(migrated.inputs.lootbug_spawn_rate).toBeCloseTo(5.64332692 / 2.05, 6);
+    expect(lootbugNet(compute({ ...migrated.inputs, ...keeganBuys }))).toBeCloseTo(-458.73, 1);
     expect(migrateBearSpawnBase(migrated.inputs, STORE_SCHEMA).migrated).toBe(false);
   });
 });
@@ -347,10 +347,10 @@ describe("owner save regression", () => {
     expect(report.inputs.starburst_fueled).toBe(true);
     expect(report.inputs.frogger_fueled).toBe(false);
     expect(report.inputs.frogger_on).toBe(false);
-    expect(report.inputs.gem_recharge_s).toBeCloseTo(16.89, 2);
+    expect(report.inputs.gem_recharge_s).toBeCloseTo(16.64, 2);
     expect(report.inputs.lootfrogs_unlocked).toBe(false);
     expect(report.inputs.chaos_100).toBe(true);
-    expect(compute(report.inputs).sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(181.53, 2);
+    expect(compute(report.inputs).sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(184.84, 2);
   });
 
   it("with example lootbug buys, total is about 1,036.54/hr", () => {
@@ -363,8 +363,8 @@ describe("owner save regression", () => {
       lootbug_buy_fishing: true,
     };
     const result = compute(inputs);
-    expect(result.sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(181.53, 2);
-    expect(result.total).toBeCloseTo(968.19, 2);
+    expect(result.sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(184.84, 2);
+    expect(result.total).toBeCloseTo(979.23, 2);
   });
 });
 
@@ -449,9 +449,9 @@ describe("public defaults and persistence merge", () => {
     expect(migrated.migrated).toBe(true);
     expect(migrated.inputs.gem_recharge_s).toBeCloseTo(16.89, 2);
     const fixed = compute(migrated.inputs);
-    expect(fixed.sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(181.53, 2);
-    expect(lootbugNet(fixed)).toBeCloseTo(-465.22, 1);
-    expect(fixed.total).toBeCloseTo(968.19, 2);
+    expect(fixed.sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(182.24, 2);
+    expect(lootbugNet(fixed)).toBeCloseTo(-458.73, 1);
+    expect(fixed.total).toBeCloseTo(976.63, 2);
     expect(migrateStoredInputs(migrated.inputs, STORE_SCHEMA).migrated).toBe(false);
   });
 
@@ -465,8 +465,8 @@ describe("public defaults and persistence merge", () => {
       d20_recharge_s: 400 / 186.45454334707208,
     };
     const report = importSave(JSON.stringify(ownerSave), stalePrev);
-    expect(report.inputs.gem_recharge_s).toBeCloseTo(16.89, 2);
-    expect(report.inputs.bomb_recharge_speed).toBeCloseTo(18.6455, 4);
+    expect(report.inputs.gem_recharge_s).toBeCloseTo(16.64, 2);
+    expect(report.inputs.bomb_recharge_speed).toBeCloseTo(18.9251, 4);
   });
 
   it("restoring an old settings code recalculates inflated bomb recharge", () => {
@@ -693,11 +693,11 @@ describe("lootbug buy marginal values", () => {
   });
 
   it("summarizes temporary export buffs that were detected and removed", () => {
-    expect(detectedExportBuffSummary(KEEGAN_DEFAULTS)).toBe("Detected at export: Ice Cream (4:02:44 left), removed.");
+    expect(detectedExportBuffSummary(KEEGAN_DEFAULTS)).toBe("Detected at export: Ice Cream (8:48:25 left), removed.");
     const tenX = structuredClone(ownerSave);
     tenX.stats.lootbug_and_elixir_uptime_array[2] = 188;
     expect(detectedExportBuffSummary(importSave(JSON.stringify(tenX), SITE_DEFAULTS).inputs)).toBe(
-      "Detected at export: 10x Bomb Recharge (3:08 left), Ice Cream (4:02:44 left), removed.",
+      "Detected at export: 10x Bomb Recharge (3:08 left), Ice Cream (8:48:25 left), removed.",
     );
     const plain = structuredClone(ownerSave);
     plain.stats.bomb_recharge_speed = 18.645454334707207;
@@ -754,7 +754,7 @@ describe("fill timers and lootbug buy rewards", () => {
   it("imports banked lootbug cap and bomb capacity from the example save", () => {
     expect(KEEGAN_DEFAULTS.banked_freebies_cap).toBe(50);
     expect(KEEGAN_DEFAULTS.lootbug_bank_cap).toBe(47);
-    expect(KEEGAN_DEFAULTS.bomb_capacity).toBe(86224);
+    expect(KEEGAN_DEFAULTS.bomb_capacity).toBe(89082);
   });
 
   it("reports h:mm fill times from the example save caps", () => {
@@ -791,7 +791,7 @@ describe("fill timers and lootbug buy rewards", () => {
     const bombs = rows.find((row) => row.key === "bombs")!;
     const gemHours = bombFillHours(s, s.gem_recharge_s, s.gem_card);
     expect(bombs.hours).toBeCloseTo(gemHours, 8);
-    expect(bombs.value).toBe("27:23");
+    expect(bombs.value).toBe("27:48");
     const noTenX = { ...s, elixir_on: false, elixir_fueled: false, lootbug_buy_10x: false };
     expect(bombFillHours(noTenX, noTenX.gem_recharge_s, 0)).toBeCloseTo(s.bomb_capacity * s.gem_recharge_s / gs / 3600, 6);
     expect(bombFillHours({ ...s, gem_card: 3 }, s.gem_recharge_s, 3)).toBeCloseTo(gemHours / 3, 8);

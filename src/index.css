@@ -124,8 +124,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .headline-split .help { margin-left: 2px; }
 
 .breakdown { display: flex; flex-direction: column; gap: 8px; }
-.src-row { display: grid; grid-template-columns: minmax(120px, 1.2fr) auto; gap: 4px 10px; }
-.src-name { font-size: 0.9rem; }
+.src-row { display: grid; grid-template-columns: minmax(0, 1.2fr) auto; gap: 4px 10px; min-width: 0; }
+.src-name { font-size: 0.9rem; min-width: 0; overflow-wrap: anywhere; }
 .hint-label-btn {
   border: 0;
   background: none;
@@ -135,8 +135,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
   text-align: left;
   cursor: pointer;
 }
-.src-nums { display: flex; gap: 10px; justify-content: flex-end; font-variant-numeric: tabular-nums; font-size: 0.88rem; }
-.src-chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
+.src-nums { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; min-width: 0; font-variant-numeric: tabular-nums; font-size: 0.88rem; }
+.src-chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .boost-chip {
   border: 1px solid;
   border-radius: 999px;
@@ -145,6 +145,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   line-height: 1.35;
   background: rgba(255, 255, 255, 0.03);
   font-variant-numeric: tabular-nums;
+  max-width: 100%;
 }
 .boost-legend { display: flex; flex-wrap: wrap; gap: 6px 10px; margin: 2px 0 4px; }
 .boost-legend-item { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 0.75rem; }
@@ -297,20 +298,21 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .buy-rewards .help { width: 28px; height: 28px; padding: 5px; }
 .buy-list { display: flex; flex-direction: column; margin-top: 8px; }
 .buy-row {
-  display: grid;
-  grid-template-columns: 240px 7rem 7.4rem 8.4rem 13rem;
-  justify-content: space-between;
-  gap: 4px 12px;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
   padding: 6px 0;
   border-top: 1px solid var(--border);
 }
-.buy-toggle { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.buy-toggle { display: flex; flex-direction: column; gap: 1px; flex: 1 1 11rem; min-width: 0; }
+.buy-toggle .toggle span { white-space: normal; }
 .buy-toggle .toggle { align-items: center; }
 .buy-toggle .toggle input { margin-top: 0; }
 .buy-note { margin-left: 24px; color: var(--muted); font-size: 0.75rem; }
 .buy-stat { color: var(--muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.buy-badge { font-size: 0.82rem; font-weight: 650; white-space: nowrap; text-align: right; }
+.buy-badge { margin-left: auto; font-size: 0.82rem; font-weight: 650; white-space: nowrap; text-align: right; }
 .worth { color: #7dcea0; font-weight: 650; }
 .not-worth { color: var(--neg); font-weight: 650; }
 .toggle-row { display: flex; gap: 8px 16px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
@@ -427,10 +429,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .help-pop {
   display: none;
-  position: absolute;
-  top: calc(100% + 4px);
+  position: fixed;
+  top: 0;
   left: 0;
-  z-index: 20;
+  z-index: 80;
   width: max-content;
   max-width: min(280px, calc(100vw - 16px));
   padding: 8px 10px;
@@ -442,12 +444,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
   line-height: 1.35;
   box-shadow: var(--shadow);
   white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 .help-pop.open { display: block; }
-@media (hover: hover) and (pointer: fine) {
-  .help-wrap:hover .help-pop,
-  .help-wrap:focus-within .help-pop { display: block; }
-}
 
 .workspace {
   display: grid;
@@ -458,8 +457,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .results-panel {
   position: sticky;
   top: 12px;
+  min-width: 0;
   max-height: calc(100vh - 24px);
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 .tab-area { min-width: 0; }
 .tab-bar {
@@ -580,13 +581,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 @media (max-width: 720px) {
   .page { width: min(1480px, calc(100% - 16px)); padding-top: 14px; }
   .drone-list.compact { grid-template-columns: 1fr; }
-  .buy-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 12px;
-  }
   .buy-toggle { flex: 1 0 100%; }
-  .buy-badge { flex: 1 0 100%; text-align: left; }
+  .buy-badge { flex: 1 0 100%; margin-left: 0; text-align: left; white-space: normal; }
   .settings-groups { grid-template-columns: 1fr; }
   .compact-row { max-width: none; }
   .card-picks { max-width: none; }

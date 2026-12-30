@@ -47,10 +47,23 @@ export function founderIntervalMinutes(vip: number): number {
   return 60 - 2 * (lvl - 1);
 }
 
+export const DEFAULT_LOOTBUG_BANK_CAP = 47;
+export const DEFAULT_BOMB_CAPACITY = 10;
+
+export function lootbugBankCap(s: Inputs): { cap: number; fallback: boolean } {
+  if (s.lootbug_bank_cap > 0) return { cap: s.lootbug_bank_cap, fallback: false };
+  return { cap: DEFAULT_LOOTBUG_BANK_CAP, fallback: true };
+}
+
+export function bombCapacity(s: Inputs): { cap: number; fallback: boolean } {
+  if (s.bomb_capacity > 0) return { cap: s.bomb_capacity, fallback: false };
+  return { cap: DEFAULT_BOMB_CAPACITY, fallback: true };
+}
+
 export function bombFillHours(s: Inputs, rechargeSeconds: number, cardLevel: number): number {
   const seconds = Math.max(0.0001, rechargeSeconds) * chaosRechargeScale(s);
   const chargesPerHour = (3600 / (seconds / gameSpeedForTimers(s) / bomb10xFactor(s))) * cardMultiplier(cardLevel);
-  return s.bomb_capacity / chargesPerHour;
+  return bombCapacity(s).cap / chargesPerHour;
 }
 
 export function fillTimers(s: Inputs): FillRow[] {
@@ -79,24 +92,17 @@ export function fillTimers(s: Inputs): FillRow[] {
     });
   }
 
-  const bankCap = s.lootbug_bank_cap;
+  const lootbugCap = lootbugBankCap(s);
+  const bankCap = lootbugCap.cap;
+  const lootbugCapNote = lootbugCap.fallback ? " · (default cap)" : "";
   if (!s.lootbug_on) {
     rows.push({
       key: "lootbug",
       label: "Lootbugs",
       value: "Off",
-      detail: bankCap > 0 ? `bank cap ${bankCap}` : "cap unknown",
+      detail: `bank cap ${bankCap}${lootbugCapNote}`,
       hours: null,
       hint: "Includes: spawn interval with Bomb Bear, divided by game speed, while lootbugs are on.\nNot included: fill time while lootbugs are turned off.",
-    });
-  } else if (!(bankCap > 0)) {
-    rows.push({
-      key: "lootbug",
-      label: "Lootbugs",
-      value: "Cap unknown",
-      detail: "reimport the save",
-      hours: null,
-      hint: "Includes: banked lootbug cap from the save, plus the one on screen.\nNot included: a guessed cap.",
     });
   } else {
     const spawn = effectiveLootbugSpawnRate(s);
@@ -106,9 +112,9 @@ export function fillTimers(s: Inputs): FillRow[] {
       key: "lootbug",
       label: "Lootbugs",
       value: formatHmm(hours),
-      detail: `${bankCap} banked + 1 · spawn ${spawn.toFixed(2)}×`,
+      detail: `${bankCap} banked + 1 · spawn ${spawn.toFixed(2)}×${lootbugCapNote}`,
       hours,
-      hint: `Includes: ${slots} slots × 20 game minutes ÷ spawn ${spawn.toFixed(2)}×${s.bomb_bear_fueled ? " with Bomb Bear" : ""} ÷ game speed ${gs.toFixed(2)}×. A triple spawn fills one slot.\nNot included: the caught-lootbugs override, buy costs, and golden chance.`,
+      hint: `Includes: ${slots} slots × 20 game minutes ÷ spawn ${spawn.toFixed(2)}×${s.bomb_bear_fueled ? " with Bomb Bear" : ""} ÷ game speed ${gs.toFixed(2)}×. A triple spawn fills one slot.${lootbugCap.fallback ? " Cap was missing from saved inputs, so this uses the default 47 banked + 1 on screen." : ""}\nNot included: the caught-lootbugs override, buy costs, and golden chance.`,
     });
   }
 
@@ -122,38 +128,28 @@ export function fillTimers(s: Inputs): FillRow[] {
     hint: "Includes: one uncollected Founder drop. The wiki timer is real minutes and is not divided by game speed. VIP sets the interval.\nNot included: game speed, and extra crates from double or triple rolls.",
   });
 
-  if (!(s.bomb_capacity > 0)) {
-    rows.push({
-      key: "bombs",
-      label: "Gem bombs",
-      value: "Cap unknown",
-      detail: "reimport the save",
-      hours: null,
-      hint: "Includes: bomb capacity from the save. The wiki cap is the maximum banked charges on each bomb.\nNot included: a guessed capacity.",
-    });
-  } else {
-    const factor = bomb10xFactor(s);
-    const chaos = s.chaos_100 ? "Chaos on" : "Chaos off";
-    const bombs = [
-      { label: "Gem", seconds: s.gem_recharge_s, card: s.gem_card },
-      { label: "Cherry", seconds: s.cherry_recharge_s, card: s.cherry_card },
-      { label: "Battery", seconds: s.battery_recharge_s, card: s.battery_card },
-      { label: "D20", seconds: s.d20_recharge_s, card: s.d20_card },
-    ].map((bomb) => {
-      const hours = bombFillHours(s, bomb.seconds, bomb.card);
-      return { label: bomb.label, value: formatHmm(hours), hours };
-    });
-    const earliest = bombs.reduce((best, bomb) => (bomb.hours < best.hours ? bomb : best));
-    rows.push({
-      key: "bombs",
-      label: "Gem bombs",
-      value: earliest.value,
-      detail: `${earliest.label} first · cap ${Math.round(s.bomb_capacity).toLocaleString("en-US")} · 10x ×${factor.toFixed(2)}`,
-      hours: earliest.hours,
-      hint: `Includes: cap × recharge seconds ÷ card charges ÷ game speed ${gs.toFixed(2)}× ÷ average 10x ×${factor.toFixed(2)} from Elixir and the 10x buy. ${chaos}, already in the recharge seconds when the export had banked Chaos. Bomb Bear does not change bomb recharge.\nNot included: free-bomb chance, Battery and D20 refills, and firing. Those do not add banked charges while a bomb sits idle.`,
-      children: bombs,
-    });
-  }
+  const bombsCap = bombCapacity(s);
+  const factor = bomb10xFactor(s);
+  const chaos = s.chaos_100 ? "Chaos on" : "Chaos off";
+  const bombs = [
+    { label: "Gem", seconds: s.gem_recharge_s, card: s.gem_card },
+    { label: "Cherry", seconds: s.cherry_recharge_s, card: s.cherry_card },
+    { label: "Battery", seconds: s.battery_recharge_s, card: s.battery_card },
+    { label: "D20", seconds: s.d20_recharge_s, card: s.d20_card },
+  ].map((bomb) => {
+    const hours = bombFillHours(s, bomb.seconds, bomb.card);
+    return { label: bomb.label, value: formatHmm(hours), hours };
+  });
+  const earliest = bombs.reduce((best, bomb) => (bomb.hours < best.hours ? bomb : best));
+  rows.push({
+    key: "bombs",
+    label: "Gem bombs",
+    value: earliest.value,
+    detail: `${earliest.label} first · cap ${Math.round(bombsCap.cap).toLocaleString("en-US")}${bombsCap.fallback ? " (default cap)" : ""} · 10x ×${factor.toFixed(2)}`,
+    hours: earliest.hours,
+    hint: `Includes: cap × recharge seconds ÷ card charges ÷ game speed ${gs.toFixed(2)}× ÷ average 10x ×${factor.toFixed(2)} from Elixir and the 10x buy. ${chaos}, already in the recharge seconds when the export had banked Chaos. Bomb Bear does not change bomb recharge.${bombsCap.fallback ? " Cap was missing from saved inputs, so this uses the wiki default of 10 banked charges." : ""}\nNot included: free-bomb chance, Battery and D20 refills, and firing. Those do not add banked charges while a bomb sits idle.`,
+    children: bombs,
+  });
 
   return rows;
 }

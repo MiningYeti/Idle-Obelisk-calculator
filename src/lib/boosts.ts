@@ -19,7 +19,7 @@ export type BoostId =
   | "midas"
   | "prism";
 
-export type ChipId = BoostId | "base" | "other";
+export type ChipId = BoostId | "base" | "other" | "lobster";
 
 export type BoostDef = {
   id: BoostId;
@@ -49,6 +49,7 @@ export const BOOSTS: BoostDef[] = [
 export const BOOST_BY_ID: Record<BoostId, BoostDef> = Object.fromEntries(BOOSTS.map((b) => [b.id, b])) as Record<BoostId, BoostDef>;
 
 export const BASE_CHIP = { id: "base" as const, label: "Base", color: "#7dd3c7" };
+export const LOBSTER_CHIP = { id: "lobster" as const, label: "Buttery Lobster", color: "#96a85a" };
 export const OTHER_CHIP = { id: "other" as const, label: "Base buys", color: "#9aabbc" };
 export const CHIP_HINTS: Record<ChipId, string> = {
   base: "Includes: this row before the boosts listed beside it.\nNot included: those listed boosts.",
@@ -60,6 +61,7 @@ export const CHIP_HINTS: Record<ChipId, string> = {
   chaos: "Includes: Chaos Totem on bomb recharge.\nNot included: other bomb boosts.",
   cards: "Includes: recharge cards on bombs.\nNot included: Elixir, Bomb Bear, 10x.",
   founder: "Includes: Charge Magnets from Founder supply-drop chests.\nNot included: Founder gem drops, lobster jackpot.",
+  lobster: "Includes: the supply-drop jackpot that fills the freebie bank.\nNot included: crate gems and Charge Magnets.",
   frogger: "Includes: Frogger's share of this row.\nNot included: Frogger bombs and Lootfrogs.",
   starburst: "Includes: Starburst fuel spend, 140s + 7s per grade.\nNot included: other drone fuel.",
   chain: "Includes: Chain Bomber fuel spend, 220s + 11s per grade.\nNot included: other drone fuel.",
@@ -105,7 +107,6 @@ const ROW_SOURCES: Record<string, BoostId[]> = {
   lootbug: ["bear"],
   lootbug_buys: ["bear"],
   fuel: FUEL_SOURCES,
-  lobster: ["founder"],
 };
 
 function rowMap(result: Result): Record<string, number> {
@@ -248,6 +249,18 @@ function sourceChip(id: BoostId, perHour: number): BoostChip {
 export function boostChipsByRow(s: Inputs): Record<string, BoostChip[]> {
   const onRows = rowMap(compute(s));
   const chips: Record<string, BoostChip[]> = {};
+
+  const founderRow = onRows.founder ?? 0;
+  if (Math.abs(founderRow) >= ROW_EPS && s.founder_supply_drop_on && s.lobster_jackpot_on) {
+    const crateGems = compute({ ...s, lobster_jackpot_on: false }).sources.find((source) => source.key === "founder")?.perHour ?? 0;
+    const lobsterGems = founderRow - crateGems;
+    if (Math.abs(lobsterGems) >= ROW_EPS && Math.abs(crateGems) >= ROW_EPS) {
+      chips.founder = [
+        { ...BASE_CHIP, perHour: crateGems, hint: "Includes: gems from the supply-drop crates.\nNot included: Buttery Lobster jackpot, Charge Magnets." },
+        { ...LOBSTER_CHIP, perHour: lobsterGems, hint: CHIP_HINTS.lobster },
+      ];
+    }
+  }
 
   for (const [rowKey, listed] of Object.entries(ROW_SOURCES)) {
     const row = onRows[rowKey];

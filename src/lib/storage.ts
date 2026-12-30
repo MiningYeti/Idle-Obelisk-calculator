@@ -1,10 +1,10 @@
 import { bombBearSpawnMult, SITE_DEFAULTS, type Inputs } from "./gems";
 
 export const STORE_KEY = "iom-gems-calculator:v1";
-export const STORE_SCHEMA = 8;
+export const STORE_SCHEMA = 9;
 
 export type StoredReport = { found: string[]; missing: string[]; notes: string[]; version?: string };
-export type Stored = { inputs: Inputs; savedAt?: string; version?: string; report?: StoredReport | null; migrated?: boolean; schemaVersion?: number };
+export type Stored = { inputs: Inputs; savedAt?: string; version?: string; report?: StoredReport | null; migrated?: boolean; schemaVersion?: number; rawSave?: string };
 
 function isFiniteNumber(v: unknown): v is number {
   return typeof v === "number" && Number.isFinite(v);
@@ -148,7 +148,43 @@ export function migrateFounderSupply(inputs: Inputs, schemaVersion: number, raw?
   };
 }
 
-export function migrateStoredInputs(inputs: Inputs, schemaVersion: number, raw?: unknown): { inputs: Inputs; migrated: boolean } {
+export function capsFromRawSave(rawSave: unknown): { lootbug_bank_cap?: number; bomb_capacity?: number } {
+  if (typeof rawSave !== "string" || rawSave.trim() === "") return {};
+  try {
+    let parsed: unknown = JSON.parse(rawSave);
+    if (typeof parsed === "string") parsed = JSON.parse(parsed);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const root = parsed as Record<string, unknown>;
+    const stats = root.stats && typeof root.stats === "object" && !Array.isArray(root.stats)
+      ? root.stats as Record<string, unknown>
+      : root;
+    const loot = Number(stats.lootbug_bank_cap);
+    const bomb = Number(stats.bomb_capacity);
+    return {
+      lootbug_bank_cap: Number.isFinite(loot) && loot > 0 ? loot : undefined,
+      bomb_capacity: Number.isFinite(bomb) && bomb > 0 ? bomb : undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
+export function migrateFillCaps(inputs: Inputs, rawSave?: unknown): { inputs: Inputs; migrated: boolean } {
+  const fromSave = capsFromRawSave(rawSave);
+  let next = inputs;
+  let migrated = false;
+  if (!(next.lootbug_bank_cap > 0) && fromSave.lootbug_bank_cap) {
+    next = { ...next, lootbug_bank_cap: fromSave.lootbug_bank_cap };
+    migrated = true;
+  }
+  if (!(next.bomb_capacity > 0) && fromSave.bomb_capacity) {
+    next = { ...next, bomb_capacity: fromSave.bomb_capacity };
+    migrated = true;
+  }
+  return { inputs: next, migrated };
+}
+
+export function migrateStoredInputs(inputs: Inputs, schemaVersion: number, raw?: unknown, rawSave?: unknown): { inputs: Inputs; migrated: boolean } {
   const recharge = migrateBombRecharge(inputs, schemaVersion);
   const bear = migrateBearSpawnBase(recharge.inputs, schemaVersion);
   const rows = migrateRowToggles(bear.inputs, schemaVersion, raw);
@@ -156,7 +192,8 @@ export function migrateStoredInputs(inputs: Inputs, schemaVersion: number, raw?:
   const founder = migrateFounderSupply(cherry.inputs, schemaVersion, raw);
   const chaos = migrateChaosDefault(founder.inputs, schemaVersion, raw);
   const chaosRecharge = migrateChaosInRecharge(chaos.inputs, schemaVersion);
-  return { inputs: chaosRecharge.inputs, migrated: recharge.migrated || bear.migrated || rows.migrated || cherry.migrated || founder.migrated || chaos.migrated || chaosRecharge.migrated };
+  const caps = migrateFillCaps(chaosRecharge.inputs, rawSave);
+  return { inputs: caps.inputs, migrated: recharge.migrated || bear.migrated || rows.migrated || cherry.migrated || founder.migrated || chaos.migrated || chaosRecharge.migrated || caps.migrated };
 }
 
 export function migrateBombRecharge(inputs: Inputs, schemaVersion: number): { inputs: Inputs; migrated: boolean } {
@@ -190,17 +227,25 @@ export function loadStored(): Stored | null {
           }
         : null;
       const schemaVersion = typeof v.schemaVersion === "number" ? v.schemaVersion : 1;
+      const rawSave = typeof v.rawSave === "string" ? v.rawSave : undefined;
       const merged = mergeInputs(SITE_DEFAULTS, v.inputs);
-      const migrated = migrateStoredInputs(merged, schemaVersion, v.inputs);
-      return { inputs: migrated.inputs, savedAt: v.savedAt, version: v.version, report, migrated: migrated.migrated, schemaVersion: STORE_SCHEMA };
+      const migrated = migrateStoredInputs(merged, schemaVersion, v.inputs, rawSave);
+      return { inputs: migrated.inputs, savedAt: v.savedAt, version: v.version, report, migrated: migrated.migrated, schemaVersion: STORE_SCHEMA, rawSave };
     }
   } catch { /* storage unavailable */ }
   return null;
 }
 
-export function saveStored(inputs: Inputs, version?: string, report?: StoredReport | null): boolean {
+export function saveStored(inputs: Inputs, version?: string, report?: StoredReport | null, rawSave?: string): boolean {
   try {
-    window.localStorage.setItem(STORE_KEY, JSON.stringify({ schemaVersion: STORE_SCHEMA, inputs, version, report: report ?? null, savedAt: new Date().toISOString() }));
+    window.localStorage.setItem(STORE_KEY, JSON.stringify({
+      schemaVersion: STORE_SCHEMA,
+      inputs,
+      version,
+      report: report ?? null,
+      rawSave: rawSave || undefined,
+      savedAt: new Date().toISOString(),
+    }));
     return true;
   } catch { return false; }
 }

@@ -49,7 +49,7 @@ export function encodeSettings(inputs: Inputs): string {
     founder_on: inputs.founder_supply_drop_on,
     founder_supply_drop_on: inputs.founder_supply_drop_on,
   };
-  return JSON.stringify({ iomGemsSettings: 1, schemaVersion: 8, inputs: normalized });
+  return JSON.stringify({ iomGemsSettings: 1, schemaVersion: 9, inputs: normalized });
 }
 
 export function restoreSettings(root: any, prev: Inputs): ImportReport {

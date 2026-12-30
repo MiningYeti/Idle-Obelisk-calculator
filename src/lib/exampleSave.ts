@@ -6,7 +6,7 @@ export const KEEGAN_SAVE = JSON.stringify(latestSave);
 
 export const KEEGAN_IMPORT = importSave(KEEGAN_SAVE, SITE_DEFAULTS);
 // Keegan buys the 10x Bomb Recharge, Relic Chest, Archaeology and Fishing Ticks gem buffs from lootbugs.
-// Cards and VIP are not in the export. Load example uses his real Polychrome cards and VIP 5.
+// Cards, VIP, and Founder are not in the export. Load example uses his real Polychrome cards, VIP 5, and Founder supply drops.
 export const KEEGAN_DEFAULTS: Inputs = {
   ...KEEGAN_IMPORT.inputs,
   lootbug_buy_10x: true,
@@ -18,4 +18,6 @@ export const KEEGAN_DEFAULTS: Inputs = {
   battery_card: 3,
   d20_card: 3,
   vip_level: 5,
+  founder_on: true,
+  founder_supply_drop_on: true,
 };

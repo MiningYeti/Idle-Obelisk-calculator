@@ -182,7 +182,7 @@ export default function App() {
     setTab("settings");
     try { window.localStorage.setItem("iom-gems-calculator:tab", "settings"); } catch { /* storage unavailable */ }
     setPaste(KEEGAN_SAVE);
-    setStatus("Loaded MiningYeti's example save through the same import as a pasted export, with lootbug buys for 10× Bomb Recharge, Relic Chest, Archaeology, and Fishing Ticks, Polychrome recharge cards, and VIP 5.");
+    setStatus("Loaded MiningYeti's example save through the same import as a pasted export, with lootbug buys for 10× Bomb Recharge, Relic Chest, Archaeology, and Fishing Ticks, Polychrome recharge cards, Founder supply drops, and VIP 5.");
   };
 
   const resetDefaults = () => {

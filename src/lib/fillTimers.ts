@@ -36,7 +36,8 @@ export function bomb10xFactor(s: Inputs): number {
 
 export function formatHmm(hours: number): string {
   if (!Number.isFinite(hours) || hours < 0) return "—";
-  const totalMin = Math.round(hours * 60);
+  // A real fill time under 30 seconds still rounds to 0 minutes. Show 0:01 so a real cap never reads 0:00.
+  const totalMin = hours > 0 ? Math.max(1, Math.round(hours * 60)) : 0;
   const h = Math.floor(totalMin / 60);
   const m = totalMin % 60;
   return `${h}:${String(m).padStart(2, "0")}`;
@@ -48,7 +49,9 @@ export function founderIntervalMinutes(vip: number): number {
 }
 
 export const DEFAULT_LOOTBUG_BANK_CAP = 47;
+// Wiki starting bomb capacity is 10. The Founder bundle adds 100. 89,082 is an upgraded export cap, not the default.
 export const DEFAULT_BOMB_CAPACITY = 10;
+export const FOUNDER_BOMB_CAPACITY_BONUS = 100;
 
 export function lootbugBankCap(s: Inputs): { cap: number; fallback: boolean } {
   if (s.lootbug_bank_cap > 0) return { cap: s.lootbug_bank_cap, fallback: false };
@@ -57,7 +60,14 @@ export function lootbugBankCap(s: Inputs): { cap: number; fallback: boolean } {
 
 export function bombCapacity(s: Inputs): { cap: number; fallback: boolean } {
   if (s.bomb_capacity > 0) return { cap: s.bomb_capacity, fallback: false };
-  return { cap: DEFAULT_BOMB_CAPACITY, fallback: true };
+  const founderBonus = s.founder_supply_drop_on || s.founder_on ? FOUNDER_BOMB_CAPACITY_BONUS : 0;
+  return { cap: DEFAULT_BOMB_CAPACITY + founderBonus, fallback: true };
+}
+
+export function bombRechargeSeconds(s: Inputs, stored: number, baseCooldown: number): number {
+  if (stored > 0) return stored;
+  if (s.bomb_recharge_speed > 0) return baseCooldown / s.bomb_recharge_speed;
+  return baseCooldown;
 }
 
 export function bombFillHours(s: Inputs, rechargeSeconds: number, cardLevel: number): number {
@@ -132,10 +142,10 @@ export function fillTimers(s: Inputs): FillRow[] {
   const factor = bomb10xFactor(s);
   const chaos = s.chaos_100 ? "Chaos on" : "Chaos off";
   const bombs = [
-    { label: "Gem", seconds: s.gem_recharge_s, card: s.gem_card },
-    { label: "Cherry", seconds: s.cherry_recharge_s, card: s.cherry_card },
-    { label: "Battery", seconds: s.battery_recharge_s, card: s.battery_card },
-    { label: "D20", seconds: s.d20_recharge_s, card: s.d20_card },
+    { label: "Gem", seconds: bombRechargeSeconds(s, s.gem_recharge_s, 315), card: s.gem_card },
+    { label: "Cherry", seconds: bombRechargeSeconds(s, s.cherry_recharge_s, 330), card: s.cherry_card },
+    { label: "Battery", seconds: bombRechargeSeconds(s, s.battery_recharge_s, 345), card: s.battery_card },
+    { label: "D20", seconds: bombRechargeSeconds(s, s.d20_recharge_s, 400), card: s.d20_card },
   ].map((bomb) => {
     const hours = bombFillHours(s, bomb.seconds, bomb.card);
     return { label: bomb.label, value: formatHmm(hours), hours };
@@ -147,7 +157,7 @@ export function fillTimers(s: Inputs): FillRow[] {
     value: earliest.value,
     detail: `${earliest.label} first · cap ${Math.round(bombsCap.cap).toLocaleString("en-US")}${bombsCap.fallback ? " (default cap)" : ""} · 10x ×${factor.toFixed(2)}`,
     hours: earliest.hours,
-    hint: `Includes: cap × recharge seconds ÷ card charges ÷ game speed ${gs.toFixed(2)}× ÷ average 10x ×${factor.toFixed(2)} from Elixir and the 10x buy. ${chaos}, already in the recharge seconds when the export had banked Chaos. Bomb Bear does not change bomb recharge.${bombsCap.fallback ? " Cap was missing from saved inputs, so this uses the wiki default of 10 banked charges." : ""}\nNot included: free-bomb chance, Battery and D20 refills, and firing. Those do not add banked charges while a bomb sits idle.`,
+    hint: `Includes: cap × recharge seconds ÷ card charges ÷ game speed ${gs.toFixed(2)}× ÷ average 10x ×${factor.toFixed(2)} from Elixir and the 10x buy. ${chaos}, already in the recharge seconds when the export had banked Chaos. Bomb Bear does not change bomb recharge.${bombsCap.fallback ? ` Cap was missing from saved inputs, so this uses the wiki default of ${bombsCap.cap} banked charges.` : ""}\nNot included: free-bomb chance, Battery and D20 refills, and firing. Those do not add banked charges while a bomb sits idle.`,
     children: bombs,
   });
 

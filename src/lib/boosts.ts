@@ -1,4 +1,5 @@
 import { compute, type Inputs, type Result } from "./gems";
+import { fmt } from "./format";
 import { applyExportCorrections } from "./storage";
 
 export type BoostId =
@@ -48,10 +49,10 @@ export const BOOSTS: BoostDef[] = [
 export const BOOST_BY_ID: Record<BoostId, BoostDef> = Object.fromEntries(BOOSTS.map((b) => [b.id, b])) as Record<BoostId, BoostDef>;
 
 export const BASE_CHIP = { id: "base" as const, label: "Base", color: "#7dd3c7" };
-export const OTHER_CHIP = { id: "other" as const, label: "Other buys", color: "#9aabbc" };
+export const OTHER_CHIP = { id: "other" as const, label: "Lootbug buys", color: "#9aabbc" };
 export const CHIP_HINTS: Record<ChipId, string> = {
   base: "This row with none of the listed boosts.",
-  other: "The net of the other lootbug buys (relic, archaeology, fishing, chests) at your base lootbug rate.",
+  other: "All lootbug buys at your base lootbug rate, including 10x Bomb Recharge, item chests, relic, archaeology, and fishing.",
   elixir: "Elixir fuel boosts gem bomb gains.",
   bear: "Bomb Bear boosts bombs and adds extra lootbugs.",
   lootbug10x: "The 10× bomb recharge bought from lootbugs: extra bombs here, and its gem cost in Lootbugs.",
@@ -77,7 +78,7 @@ export type BoostChip = {
   hint?: string;
 };
 
-export const BOMBS_BASE_HINT = "Your gem bombs with your recharge cards, before the boosts listed beside it.";
+export const BOMBS_BASE_HINT = "Your gem bombs with your recharge cards and the Chaos Totem, before Elixir, Bomb Bear, and 10x. Chaos Totem is treated as always running. You can turn it off under Bombs.";
 
 const FUEL_ONLY: Array<{ id: BoostId; on: keyof Inputs }> = [
   { id: "starburst", on: "starburst_fueled" },
@@ -99,9 +100,9 @@ const ROW_OWNER: Record<string, BoostId> = {
 };
 
 const ROW_SOURCES: Record<string, BoostId[]> = {
-  bombs: ["elixir", "bear", "lootbug10x", "chaos"],
+  bombs: ["elixir", "bear", "lootbug10x"],
   magnet: ["bear", "lootbugChests", "founder"],
-  lootbug: ["bear", "lootbug10x", "lootbugChests"],
+  lootbug: ["bear", "lootbugChests"],
   fuel: FUEL_SOURCES,
   lobster: ["founder"],
 };
@@ -230,6 +231,14 @@ function multiplicativeShares(
   return shares;
 }
 
+function lootbug10xHint(s: Inputs): string {
+  const buy = compute(s).buys.find((offer) => offer.key === "lootbug_buy_10x");
+  const cost = buy?.costPerHour ?? 0;
+  const net = buy?.netPerHour ?? 0;
+  const netText = `${net >= 0 ? "+" : "−"}${fmt(Math.abs(net), 1)}/h`;
+  return `Cost of the 10x buys about −${fmt(cost, 1)}/h (included in Lootbug buys), net gain about ${netText}.`;
+}
+
 function sourceChip(id: BoostId, perHour: number): BoostChip {
   const boost = BOOST_BY_ID[id];
   return { id, label: boost.label, color: boost.color, perHour };
@@ -271,7 +280,12 @@ export function boostChipsByRow(s: Inputs): Record<string, BoostChip[]> {
         ? { ...OTHER_CHIP, perHour: remainder }
         : { ...BASE_CHIP, perHour: remainder, hint: rowKey === "bombs" ? BOMBS_BASE_HINT : undefined });
     }
-    for (const id of shown) rowChips.push(sourceChip(id, split.shares[id]));
+    for (const id of shown) {
+      const chip = sourceChip(id, split.shares[id]);
+      if (rowKey === "bombs" && id === "lootbug10x") chip.hint = lootbug10xHint(s);
+      if (rowKey === "lootbug" && id === "bear") chip.hint = "Extra Lootbugs cost from Bomb Bear spawns, above your base lootbug rate.";
+      rowChips.push(chip);
+    }
     // A single chip that only repeats the row adds no split.
     if (rowChips.length === 1 && Math.abs(rowChips[0].perHour - row) < ROW_EPS) continue;
     if (rowChips.length > 0) chips[rowKey] = rowChips;

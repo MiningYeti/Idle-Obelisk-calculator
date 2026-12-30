@@ -49,7 +49,7 @@ export function encodeSettings(inputs: Inputs): string {
     founder_on: inputs.founder_supply_drop_on,
     founder_supply_drop_on: inputs.founder_supply_drop_on,
   };
-  return JSON.stringify({ iomGemsSettings: 1, schemaVersion: 6, inputs: normalized });
+  return JSON.stringify({ iomGemsSettings: 1, schemaVersion: 7, inputs: normalized });
 }
 
 export function restoreSettings(root: any, prev: Inputs): ImportReport {
@@ -139,6 +139,9 @@ function applyDetectedExportBuffs(
   if (chaosBanked) out.chaos_100 = true;
   else if (chaosTemp) out.chaos_100 = false;
   else out.chaos_100 = true;
+  // Banked Chaos is already inside the exported recharge speed. Temporary Chaos is
+  // divided back out below, and an inactive Chaos was not in the export.
+  out.chaos_in_recharge = chaosBanked;
 
   Object.assign(out, applyExportCorrections(out));
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { KEEGAN_DEFAULTS, KEEGAN_IMPORT, KEEGAN_SAVE } from "./exampleSave";
-import { compute, SITE_DEFAULTS } from "./gems";
+import { compute, incomeAndSpend, SITE_DEFAULTS } from "./gems";
 import keeganSaveNew from "./keegan_save_new.json";
 import ownerSave from "./owner_save.json";
 import { importSave, parseSaveText } from "./save";
@@ -175,7 +175,11 @@ describe("Ice Cream and 10x export buffs", () => {
       gem_card: 3, cherry_card: 3, battery_card: 3, d20_card: 3,
     };
     expect(compute(cards).sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(527.39, 1);
-    expect(compute({ ...cards, chaos_100: false }).sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(1046.18, 1);
+    expect(compute({ ...cards, chaos_100: false }).sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(268.00, 1);
+    expect(compute({ ...cards, chaos_100: false }).sources.find((s) => s.key === "freebie")?.perHour).toBeCloseTo(
+      compute(cards).sources.find((s) => s.key === "freebie")!.perHour,
+      6,
+    );
   });
 });
 
@@ -497,7 +501,7 @@ describe("supply drop and Charge Magnet toggles", () => {
     expect(SITE_DEFAULTS.lobster_jackpot_on).toBe(true);
     expect(SITE_DEFAULTS.charge_magnets_on).toBe(true);
     const encoded = JSON.parse(encodeSettings({ ...SITE_DEFAULTS, founder_supply_drop_on: false, lobster_jackpot_on: false, charge_magnets_on: false }));
-    expect(encoded.schemaVersion).toBe(6);
+    expect(encoded.schemaVersion).toBe(7);
     expect(encoded.inputs.founder_supply_drop_on).toBe(false);
     expect(encoded.inputs.lobster_jackpot_on).toBe(false);
     expect(encoded.inputs.charge_magnets_on).toBe(false);
@@ -695,5 +699,17 @@ describe("lootbug buy marginal values", () => {
     plain.stats.item_uptime_array[13] = 0;
     plain.stats.item_uptime_array[21] = 0;
     expect(detectedExportBuffSummary(importSave(JSON.stringify(plain), SITE_DEFAULTS).inputs)).toBe("");
+  });
+});
+
+describe("income and spend", () => {
+  it("subtracts cost rows from gross income to equal the total", () => {
+    for (const settings of [KEEGAN_DEFAULTS, { ...KEEGAN_DEFAULTS, chaos_100: false, founder_supply_drop_on: true, founder_on: true }]) {
+      const result = compute(settings);
+      const split = incomeAndSpend(result.sources, result.total);
+      expect(split.income - split.spend).toBeCloseTo(result.total, 8);
+      expect(split.incomeShown - split.spendShown).toBeCloseTo(split.totalShown, 8);
+      expect(split.totalShown).toBeCloseTo(Math.round(result.total * 10) / 10, 8);
+    }
   });
 });

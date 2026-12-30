@@ -309,6 +309,7 @@ export type Inputs = {
   gem_card: number; cherry_card: number; battery_card: number; d20_card: number;
   gem_bomb_pct: number; golden_gem_bomb: boolean; d20_charges: number; d20_refill_pct: number;
   bomb_cycle: string; founder_bomb: boolean; veinmorph_bomb: boolean; megabomb: boolean; chaos_100: boolean;
+  chaos_in_recharge: boolean;
   items_per_chest: number; chaos_obtain_pct: number; chaos_duration_min: number;
   lootbug_on: boolean; lootbug_spawn_rate: number; lootbug_triple_pct: number; lootbug_golden_pct: number;
   lootbug_loot_mult: number; lootbug_cost_reduction: number; lootbug_buy_10x: boolean; lootbug_buy_chests: boolean; lootbug_buy_cherry: boolean; lootbug_buy_relic: boolean; lootbug_buy_arch: boolean; lootbug_buy_fishing: boolean; lootbug_caught_ph: number;
@@ -347,6 +348,7 @@ export const SITE_DEFAULTS: Inputs = {
   gem_card: 0, cherry_card: 0, battery_card: 0, d20_card: 0,
   gem_bomb_pct: 3, golden_gem_bomb: false, d20_charges: 42, d20_refill_pct: 5,
   bomb_cycle: "early", founder_bomb: true, veinmorph_bomb: true, megabomb: false, chaos_100: true,
+  chaos_in_recharge: true,
   items_per_chest: 1, chaos_obtain_pct: 4.6, chaos_duration_min: 2.5,
   lootbug_on: true, lootbug_spawn_rate: 1, lootbug_triple_pct: 0, lootbug_golden_pct: 0,
   lootbug_loot_mult: 1, lootbug_cost_reduction: 0, lootbug_buy_10x: true, lootbug_buy_chests: false, lootbug_buy_cherry: false, lootbug_buy_relic: false, lootbug_buy_arch: false, lootbug_buy_fishing: false, lootbug_caught_ph: 0,
@@ -391,6 +393,20 @@ export function bombBearSpawnMult(grade: number): number {
 export function effectiveLootbugSpawnRate(s: Inputs): number {
   const base = Math.max(0.0001, s.lootbug_spawn_rate);
   return s.bomb_bear_fueled ? base * bombBearSpawnMult(s.bear_grade) : base;
+}
+
+function applyChaosRecharge(s: Inputs, p: P) {
+  // Stored recharge seconds already include Chaos only when chaos_in_recharge is set.
+  // Turning the toggle off removes that doubling. Turning it on adds Chaos when the
+  // stored seconds do not already include it.
+  let scale = 1;
+  if (s.chaos_100 && !s.chaos_in_recharge) scale = 0.5;
+  if (!s.chaos_100 && s.chaos_in_recharge) scale = 2;
+  if (scale === 1) return;
+  p.gem_bomb_recharge_seconds *= scale;
+  p.cherry_bomb_recharge_seconds *= scale;
+  p.battery_bomb_recharge_seconds *= scale;
+  p.d20_bomb_recharge_seconds *= scale;
 }
 
 function buildParams(s: Inputs): P {
@@ -497,8 +513,8 @@ export type Result = { sources: Source[]; total: number; info: Record<string, nu
 
 function computeCore(s: Inputs): Omit<Result, "buys"> {
   const p = buildParams(s);
+  applyChaosRecharge(s, p);
   const gsTime = getEffectiveGameSpeedMultiplierForTime(p);
-  const gsPlain = getGameSpeedMultiplier(p);
 
   // Drone: Elixir 10x bomb recharge min/h
   const interval = Math.max(1, 360 - Math.max(0, Math.min(20, Math.round(s.elixir_suit))) * 15) / gsTime;
@@ -561,13 +577,9 @@ function computeCore(s: Inputs): Omit<Result, "buys"> {
   const giftChests = (giftsFreebie + giftsFounder) * getExpectedItemChestsPerGift(p);
   const sd = getFounderSupplyDropPerHour(p);
   const chests = calculateFreebieChestsPerHour(p) + (s.stonks_on ? calculateStonksChestsPerHour(p) : 0) + lbChests + giftChests + sd.itemChestsPerHour;
-  let uptime = 0;
-  if (s.chaos_100) uptime = 0; // recharge times already include Chaos Totem
-  else {
-    const totems = chests * itemsPerChest * (s.chaos_obtain_pct / 100);
-    uptime = Math.min(1, Math.max(0, (totems * (s.chaos_duration_min / gsPlain)) / 60));
-  }
-  p.chaos_totem_uptime = uptime;
+  // Chaos is applied only through bomb recharge seconds. Item-drop uptime is not
+  // stacked on top: the always-running toggle is the Chaos control.
+  p.chaos_totem_uptime = 0;
 
   const bombBase = calculateGemBombGemsPerHour(p);
   // Golden lootbugs grant +100 Cherry Charges. That free roll is not a gem buy.
@@ -576,7 +588,7 @@ function computeCore(s: Inputs): Omit<Result, "buys"> {
   const bomb = bombBase + cherryGems;
   const chaosImpact = s.chaos_100
     ? Math.max(0, bombBase - calculateGemBombGemsPerHour({ ...p, gem_bomb_recharge_seconds: p.gem_bomb_recharge_seconds * 2, cherry_bomb_recharge_seconds: p.cherry_bomb_recharge_seconds * 2, battery_bomb_recharge_seconds: p.battery_bomb_recharge_seconds * 2, d20_bomb_recharge_seconds: p.d20_bomb_recharge_seconds * 2 }))
-    : bombBase - calculateGemBombGemsPerHour({ ...p, chaos_totem_uptime: 0 });
+    : 0;
   const valuePerMagnet = calculateChargeMagnetGemsPerHour(p, 20);
   // Item-chest Charge Magnets are counted in the Charge Magnets row, and Chaos Totem
   // value is already inside Gem Bombs. Do not also pay those out through gift EV.
@@ -624,7 +636,7 @@ function computeCore(s: Inputs): Omit<Result, "buys"> {
     sources, total,
     info: {
       freebiesPerHour: calculateFreebiesPerHour(p), effectiveTimerSec: (s.freebie_timer_sec) / gsTime, drone10x, lb10xMin: lb10xCounted, total10x,
-      droneFuel, chaosUptime: s.chaos_100 ? 1 : uptime, chests, lootbugsPerHour, bearMult, giftEv: calculateGiftEvPerGift(p),
+      droneFuel, chaosUptime: s.chaos_100 ? 1 : 0, chests, lootbugsPerHour, bearMult, giftEv: calculateGiftEvPerGift(p),
       totalBombTypes: p.total_bomb_types, lbGems, lbCost, lbChestEv, lb10xEv, chaosImpact, relicCost, archCost, fishingCost,
       froggerFuel, lootfrogsPerHour: frogger.frogsPerHour, lootfrogEvPerFrog: frogger.evPerFrog,
       lootfrogCalculated: frogger.calculated, froggerBombsPerHour: frogger.bombsPerHour, lootfrogSpawnPct: frogger.spawnPct,
@@ -677,4 +689,24 @@ export function compute(s: Inputs): Result {
     };
   });
   return { ...base, buys };
+}
+
+export function roundTenth(n: number): number {
+  return Math.round((n + Number.EPSILON) * 10) / 10;
+}
+
+export function incomeAndSpend(sources: Array<{ perHour: number }>, total: number) {
+  const income = sources.reduce((sum, source) => sum + Math.max(0, source.perHour), 0);
+  const spend = sources.reduce((sum, source) => sum + Math.max(0, -source.perHour), 0);
+  let incomeShown = roundTenth(income);
+  let spendShown = roundTenth(spend);
+  const totalShown = roundTenth(total);
+  if (roundTenth(incomeShown - spendShown) !== totalShown) {
+    spendShown = roundTenth(incomeShown - totalShown);
+    if (spendShown < 0) {
+      spendShown = roundTenth(spend);
+      incomeShown = roundTenth(totalShown + spendShown);
+    }
+  }
+  return { income, spend, incomeShown, spendShown, totalShown };
 }

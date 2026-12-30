@@ -78,19 +78,22 @@ export default function App() {
         : "Paste your ExportStats JSON, upload a file, or load the example save.",
   );
   const [showAllRows, setShowAllRows] = useState(false);
-  const [checkOpen, setCheckOpen] = useState(Boolean(stored));
-  const [buysOpen, setBuysOpen] = useState(() => {
-    try { return window.localStorage.getItem("iom-gems-calculator:buys-open") === "1"; } catch { return false; }
-  });
-  const [fillOpen, setFillOpen] = useState(() => {
-    try { return window.localStorage.getItem("iom-gems-calculator:fill-open") === "1"; } catch { return false; }
-  });
   const [rewardsOpen, setRewardsOpen] = useState(() => {
     try { return window.localStorage.getItem("iom-gems-calculator:buy-rewards-open") === "1"; } catch { return false; }
   });
-  const [settingsOpen, setSettingsOpen] = useState(() => {
-    try { return window.localStorage.getItem("iom-gems-calculator:settings-open") === "1"; } catch { return false; }
+  const [tab, setTab] = useState<string>(() => {
+    try {
+      const stored = window.localStorage.getItem("iom-gems-calculator:tab");
+      return stored === null ? "settings" : stored;
+    } catch { return "settings"; }
   });
+  const chooseTab = (id: string) => {
+    setTab((current) => {
+      const next = current === id ? "" : id;
+      try { window.localStorage.setItem("iom-gems-calculator:tab", next); } catch { /* storage unavailable */ }
+      return next;
+    });
+  };
   const [debugOpen, setDebugOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const settingsRef = useRef<HTMLTextAreaElement>(null);
@@ -128,7 +131,8 @@ export default function App() {
     }
     setReport(rep);
     setImported(true);
-    setCheckOpen(true);
+    setTab("settings");
+    try { window.localStorage.setItem("iom-gems-calculator:tab", "settings"); } catch { /* storage unavailable */ }
     setStatus("Imported" + (rep.version ? " game " + rep.version : "") + ". " + rep.found.length + " stats read. Check Your settings for anything the export does not include.");
   };
 
@@ -172,7 +176,8 @@ export default function App() {
     setBaseline(report.inputs);
     setReport(report);
     setImported(true);
-    setCheckOpen(true);
+    setTab("settings");
+    try { window.localStorage.setItem("iom-gems-calculator:tab", "settings"); } catch { /* storage unavailable */ }
     setPaste(KEEGAN_SAVE);
     setStatus("Loaded MiningYeti's example save through the same import as a pasted export, with lootbug buys for 10× Bomb Recharge, Relic Chest, Archaeology, and Fishing Ticks.");
   };
@@ -271,6 +276,18 @@ export default function App() {
         ) : null}
       </Section>
 
+      <div className="mobile-total" aria-live="polite">
+        <strong>{fmt(total, 1)} gems/h</strong>
+        <span>
+          <span className="income">{fmt(split.incomeShown, 1)} income</span>
+          {" − "}
+          <span className="spend">{fmt(split.spendShown, 1)} spent</span>
+          {" = "}
+          {fmt(split.totalShown, 1)} net /h
+        </span>
+      </div>
+
+      <div className="workspace">
       <section className="results-panel">
         <div className="headline">
           <div>
@@ -331,20 +348,26 @@ export default function App() {
         </button>
       </section>
 
-      <details
-        className="accordion"
-        open={fillOpen}
-        onToggle={(event) => {
-          const open = event.currentTarget.open;
-          setFillOpen(open);
-          try { window.localStorage.setItem("iom-gems-calculator:fill-open", open ? "1" : "0"); } catch { /* storage unavailable */ }
-        }}
-      >
-        <summary>
-          <span className="acc-title">When things fill up</span>
-          <span className="acc-summary">{fillSummary(fills)}</span>
-        </summary>
-        <div className="acc-body">
+      <div className="tab-area">
+        <div className="tab-bar" role="tablist" aria-label="Calculator panels">
+          {TABS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.id}
+              className={"tab" + (tab === item.id ? " on" : "")}
+              onClick={() => chooseTab(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        {tab === "fill" ? (
+      <section className="tab-panel">
+        <h2>When things fill up</h2>
+        <p className="caption">{fillSummary(fills)}</p>
+        <div className="acc-body tab-body">
           <dl className="fill-list">
             {fills.map((row) => (
               <div className="fill-block" key={row.key}>
@@ -372,18 +395,12 @@ export default function App() {
             ))}
           </dl>
         </div>
-      </details>
-
-      <details
-        className="accordion check-panel"
-        open={checkOpen}
-        onToggle={(event) => setCheckOpen(event.currentTarget.open)}
-      >
-        <summary>
-          <span className="acc-title">Check against your game</span>
-          <span className="acc-summary">A few stats to match in game</span>
-        </summary>
-        <div className="acc-body">
+      </section>
+        ) : null}
+        {tab === "check" ? (
+      <section className="tab-panel check-panel">
+        <h2>Check against your game</h2>
+        <div className="acc-body tab-body">
           <dl className="check-list compact-check">
             {checkRows.map((row) => (
               <div className="check-row" key={row.label}>
@@ -393,15 +410,15 @@ export default function App() {
             ))}
           </dl>
           <p className="caption">
-            <a href="#imported-stats">Full imported stats at the bottom</a>
+            <button type="button" className="debug-link" onClick={() => chooseTab("imported")}>Full imported stats</button>
           </p>
         </div>
-      </details>
-
-      <Accordion
-        title="Drones"
-        summary={droneRows.filter((d) => d.state !== "off").map((d) => d.label + (d.state === "equipped" ? " equipped" : " fueled")).join(", ") || "none running"}
-      >
+      </section>
+        ) : null}
+        {tab === "drones" ? (
+      <section className="tab-panel">
+        <h2>Drones</h2>
+        <p className="caption">{droneRows.filter((d) => d.state !== "off").map((d) => d.label + (d.state === "equipped" ? " equipped" : " fueled")).join(", ") || "none running"}</p>
         <div className="drone-list compact">
           {droneRows.map((d) => (
             <div
@@ -438,22 +455,13 @@ export default function App() {
             </div>
           ))}
         </div>
-      </Accordion>
-
-      <details
-        className="accordion"
-        open={settingsOpen}
-        onToggle={(event) => {
-          const open = event.currentTarget.open;
-          setSettingsOpen(open);
-          try { window.localStorage.setItem("iom-gems-calculator:settings-open", open ? "1" : "0"); } catch { /* storage unavailable */ }
-        }}
-      >
-        <summary>
-          <span className="acc-title">Your settings</span>
-          <span className="acc-summary">{settingsSummary(inputs)}</span>
-        </summary>
-        <div className="acc-body">
+      </section>
+        ) : null}
+        {tab === "settings" ? (
+      <section className="tab-panel">
+        <h2>Settings</h2>
+        <p className="caption">{settingsSummary(inputs)}</p>
+        <div className="acc-body tab-body">
         <p className="caption">These are not in the export, or they are play choices. Set them yourself.</p>
         <div className="toggle-stack">
           <Toggle label="Founder supply drop" value={inputs.founder_supply_drop_on} onChange={setBool("founder_supply_drop_on")} hint="Turn off if you cannot collect supply drops while offline. This also removes the Buttery Lobster jackpot." boostColor={BOOST_BY_ID.founder.color} boostLabel="Founder supply drop" />
@@ -525,22 +533,13 @@ export default function App() {
           </div>
         </Accordion>
         </div>
-      </details>
-
-      <details
-        className="accordion"
-        open={buysOpen}
-        onToggle={(event) => {
-          const open = event.currentTarget.open;
-          setBuysOpen(open);
-          try { window.localStorage.setItem("iom-gems-calculator:buys-open", open ? "1" : "0"); } catch { /* storage unavailable */ }
-        }}
-      >
-        <summary>
-          <span className="acc-title">Lootbug buys</span>
-          <span className="acc-summary">{buysOn} on · net {buysNet >= 0 ? "+" : "−"}{fmt(Math.abs(buysNet), 1)}/h</span>
-        </summary>
-        <div className="acc-body">
+      </section>
+        ) : null}
+        {tab === "buys" ? (
+      <section className="tab-panel">
+        <h2>Lootbug buys</h2>
+        <p className="caption">{buysOn} on · net {buysNet >= 0 ? "+" : "−"}{fmt(Math.abs(buysNet), 1)}/h</p>
+        <div className="acc-body tab-body">
         <p className="caption">Gem return is the extra gems from turning the buy on, before its cost. Golden lootbugs already grant the buff for free.</p>
         <details
           className="buy-rewards"
@@ -596,9 +595,10 @@ export default function App() {
           ))}
         </div>
         </div>
-      </details>
-
-      <section className="card" id="imported-stats">
+      </section>
+        ) : null}
+        {tab === "imported" ? (
+      <section className="tab-panel" id="imported-stats">
         <h2>Imported stats</h2>
         <p className="caption">Auto-filled from the save. Collapsed by default, still editable.</p>
         <p className="caption">
@@ -707,8 +707,10 @@ export default function App() {
           </p>
         </Accordion>
       </section>
-
-      <Accordion title="Details & import log" summary="Intermediates, missing stats, and the settings code">
+        ) : null}
+        {tab === "details" ? (
+      <section className="tab-panel">
+        <h2>Details & import log</h2>
         <p className="caption">
           Chaos uptime {fmt(result.info.chaosUptime * 100, 1)}%. Chests/h {fmt(result.info.chests, 1)}. Lootbugs/h {fmt(result.info.lootbugsPerHour, 1)}.
           10× from Elixir {fmt(result.info.drone10x, 1)} min/h, from Lootbug {fmt(result.info.lb10xMin, 1)} min/h.
@@ -749,7 +751,10 @@ export default function App() {
             {copyStatus ? <span className="caption" role="status">{copyStatus}</span> : null}
           </div>
         </div>
-      </Accordion>
+      </section>
+        ) : null}
+      </div>
+      </div>
 
       <footer className="footnote">
         Math comes from ObeliskFarm (arisboeuf.github.io/ObeliskFarm): the Gem EV, Bombs, Lootbug, Drone and Items modules, source as of Dec 12, 2026. Base bomb cooldowns and the drone suit index come from the Idle Obelisk Miner wiki. Save JSON keys follow the game's ExportStats format.
@@ -800,6 +805,16 @@ export default function App() {
     </div>
   );
 }
+
+const TABS = [
+  { id: "settings", label: "Settings" },
+  { id: "drones", label: "Drones" },
+  { id: "buys", label: "Lootbug buys" },
+  { id: "fill", label: "Fill-up timers" },
+  { id: "check", label: "Check vs game" },
+  { id: "imported", label: "Imported" },
+  { id: "details", label: "Details" },
+];
 
 function settingsSummary(s: Inputs): string {
   const on: string[] = [];

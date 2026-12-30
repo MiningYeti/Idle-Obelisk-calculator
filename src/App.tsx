@@ -65,6 +65,7 @@ export default function App() {
   const [baseline, setBaseline] = useState<Inputs | null>(stored ? stored.inputs : null);
   const [imported, setImported] = useState(false);
   const [paste, setPaste] = useState<string>("");
+  const [rawSave, setRawSave] = useState<string>(stored?.rawSave ?? "");
   const [report, setReport] = useState<ImportReport | null>(
     stored?.report
       ? { inputs: stored.inputs, found: stored.report.found, missing: stored.report.missing, notes: stored.report.notes, version: stored.report.version }
@@ -103,8 +104,8 @@ export default function App() {
   const checkRows = useMemo(() => checkAgainstGameRows(inputs), [inputs]);
 
   useEffect(() => {
-    saveStored(inputs, report?.version, report ? { found: report.found, missing: report.missing, notes: report.notes, version: report.version } : null);
-  }, [inputs, report]);
+    saveStored(inputs, report?.version, report ? { found: report.found, missing: report.missing, notes: report.notes, version: report.version } : null, rawSave);
+  }, [inputs, report, rawSave]);
 
   const result = useMemo(() => compute(inputs), [inputs]);
   const boostChips = useMemo(() => boostChipsByRow(inputs), [inputs]);
@@ -129,6 +130,7 @@ export default function App() {
       setStatus("Settings code restored, including your manual inputs and toggles.");
       return;
     }
+    setRawSave(text);
     setReport(rep);
     setImported(true);
     setTab("settings");
@@ -176,10 +178,11 @@ export default function App() {
     setBaseline(report.inputs);
     setReport(report);
     setImported(true);
+    setRawSave(KEEGAN_SAVE);
     setTab("settings");
     try { window.localStorage.setItem("iom-gems-calculator:tab", "settings"); } catch { /* storage unavailable */ }
     setPaste(KEEGAN_SAVE);
-    setStatus("Loaded MiningYeti's example save through the same import as a pasted export, with lootbug buys for 10× Bomb Recharge, Relic Chest, Archaeology, and Fishing Ticks.");
+    setStatus("Loaded MiningYeti's example save through the same import as a pasted export, with lootbug buys for 10× Bomb Recharge, Relic Chest, Archaeology, and Fishing Ticks, Polychrome recharge cards, and VIP 5.");
   };
 
   const resetDefaults = () => {
@@ -188,6 +191,7 @@ export default function App() {
     setReport(null);
     setImported(false);
     setPaste("");
+    setRawSave("");
     setStatus("Reset to generic site defaults.");
   };
 
@@ -314,6 +318,9 @@ export default function App() {
               {boost.label}
             </span>
           ))}
+          {inputs.founder_supply_drop_on && inputs.lobster_jackpot_on ? (
+            <span className="boost-legend-item"><BoostDot color="#96a85a" label="Buttery Lobster" />Buttery Lobster</span>
+          ) : null}
           <span className="boost-legend-item"><BoostDot color="#7dd3c7" label="Base" />Base</span>
           <span className="boost-legend-item"><BoostDot color="#9aabbc" label="Base buys" />Base buys</span>
         </div>
@@ -836,8 +843,7 @@ const ROW_HINTS: Record<string, string> = {
   stonks: "Includes: extra gems from Stonks procs on freebie claims.\nNot included: the base freebie gems.",
   shards: "Includes: skill shards from freebies, at 12.5 gems each.\nNot included: freebie gem rolls.",
   gifts: "Includes: gem value of Statue of Soprano gifts.\nNot included: freebie claims.",
-  founder: "Includes: gems from Founder supply drops.\nNot included: Charge Magnets and the lobster jackpot.",
-  lobster: "Includes: the supply-drop jackpot that fills the freebie bank.\nNot included: regular Founder drop gems.",
+  founder: "Includes: crate gems from Founder supply drops, plus the Buttery Lobster jackpot when that toggle is on.\nNot included: Charge Magnets from those crates.",
   bombs: "Includes: gem bomb hits and golden-lootbug cherry charges.\nNot included: Frogger bombs, Charge Magnets.",
   magnet: "Includes: Charge Magnet gems from item chests at 2.275% per item.\nNot included: the chest items themselves.",
   lootbug: "Includes: gems you get directly from lootbugs, including Bomb Bear's extra spawns.\nNot included: buy costs (Lootbug buys), golden cherry charges (Gem Bombs).",

@@ -21,7 +21,7 @@ function chipSum(chips: ReturnType<typeof boostChipsByRow>, rowKey: string) {
 
 describe("boost chip attribution", () => {
   it("does not change example-save totals", () => {
-    expect(compute(KEEGAN_DEFAULTS).total).toBeCloseTo(979.23, 1);
+    expect(compute(KEEGAN_DEFAULTS).total).toBeCloseTo(1331.05, 1);
     expect(compute(hisSettings()).sources.find((source) => source.key === "bombs")?.perHour).toBeCloseTo(536.65, 1);
   });
 
@@ -43,10 +43,21 @@ describe("boost chip attribution", () => {
     }
   });
 
-  it("does not put a Founder supply drop chip on the Founder supply drop row", () => {
-    const chips = boostChipsByRow(hisSettings());
-    expect(chips.founder ?? []).toEqual([]);
-    expect(chips.lobster ?? []).toEqual([]);
+  it("splits the Founder supply drop row into crate gems and Buttery Lobster", () => {
+    const settings = hisSettings();
+    const chips = boostChipsByRow(settings);
+    const row = compute(settings).sources.find((source) => source.key === "founder")!;
+    const crates = compute({ ...settings, lobster_jackpot_on: false }).sources.find((source) => source.key === "founder")!;
+    expect(compute(settings).sources.some((source) => source.key === "lobster")).toBe(false);
+    expect(chips.founder?.map((chip) => chip.id)).toEqual(["base", "lobster"]);
+    expect(chipSum(chips, "founder")).toBeCloseTo(row.perHour, 6);
+    expect(chips.founder?.find((chip) => chip.id === "base")?.perHour).toBeCloseTo(crates.perHour, 6);
+    expect(chips.founder?.find((chip) => chip.id === "lobster")?.hint).toContain("freebie bank");
+    expect(boostChipsByRow({ ...settings, lobster_jackpot_on: false }).founder ?? []).toEqual([]);
+    expect(compute(settings).total).toBeCloseTo(
+      compute({ ...settings, lobster_jackpot_on: false }).total + (row.perHour - crates.perHour),
+      6,
+    );
   });
 
   it("folds recharge cards into the Gem Bombs Base chip", () => {

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 export function NumberField({
   label,
@@ -215,18 +216,55 @@ export function CompactSelect({
   );
 }
 
-export function Help({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
+function placeHint(anchor: HTMLElement, pop: HTMLElement) {
+  const pad = 8;
+  const gap = 6;
+  const trigger = anchor.getBoundingClientRect();
+  pop.style.left = "0px";
+  pop.style.top = "0px";
+  const box = pop.getBoundingClientRect();
+  const vw = document.documentElement.clientWidth;
+  const vh = document.documentElement.clientHeight;
+  let left = trigger.left;
+  if (left + box.width > vw - pad) left = vw - pad - box.width;
+  if (left < pad) left = pad;
+  let top = trigger.bottom + gap;
+  if (top + box.height > vh - pad) {
+    const above = trigger.top - gap - box.height;
+    top = above >= pad ? above : Math.max(pad, vh - pad - box.height);
+  }
+  pop.style.left = `${Math.round(left)}px`;
+  pop.style.top = `${Math.round(top)}px`;
+}
+
+function useHintPopover(text: string) {
+  const [pinned, setPinned] = useState(false);
+  const [hovered, setHovered] = useState(false);
   const wrapRef = useRef<HTMLSpanElement>(null);
   const popRef = useRef<HTMLSpanElement>(null);
+  const hideTimer = useRef<number>(0);
+  const visible = pinned || hovered;
+
+  const showHover = () => {
+    window.clearTimeout(hideTimer.current);
+    setHovered(true);
+  };
+  const hideHover = () => {
+    window.clearTimeout(hideTimer.current);
+    hideTimer.current = window.setTimeout(() => setHovered(false), 80);
+  };
+
+  useEffect(() => () => window.clearTimeout(hideTimer.current), []);
 
   useEffect(() => {
-    if (!open) return;
+    if (!pinned) return;
     const close = (event: PointerEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (wrapRef.current?.contains(target) || popRef.current?.contains(target)) return;
+      setPinned(false);
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") setPinned(false);
     };
     document.addEventListener("pointerdown", close);
     document.addEventListener("keydown", onKey);
@@ -234,34 +272,58 @@ export function Help({ text }: { text: string }) {
       document.removeEventListener("pointerdown", close);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [pinned]);
 
-  const fitPopover = () => {
+  useLayoutEffect(() => {
+    if (!visible) return;
+    const anchor = wrapRef.current;
     const pop = popRef.current;
-    if (!pop) return;
-    pop.style.left = "0px";
-    const rect = pop.getBoundingClientRect();
-    const pad = 8;
-    const width = document.documentElement.clientWidth;
-    let shift = 0;
-    if (rect.width === 0) return;
-    if (rect.right > width - pad) shift = width - pad - rect.right;
-    if (rect.left + shift < pad) shift = pad - rect.left;
-    pop.style.left = `${shift}px`;
-  };
+    if (!anchor || !pop) return;
+    placeHint(anchor, pop);
+    const onMove = () => {
+      if (wrapRef.current && popRef.current) placeHint(wrapRef.current, popRef.current);
+    };
+    window.addEventListener("scroll", onMove, true);
+    window.addEventListener("resize", onMove);
+    return () => {
+      window.removeEventListener("scroll", onMove, true);
+      window.removeEventListener("resize", onMove);
+    };
+  }, [visible, text]);
 
-  useEffect(() => {
-    if (!open) return;
-    const frame = requestAnimationFrame(fitPopover);
-    return () => cancelAnimationFrame(frame);
-  }, [open, text]);
+  const popover = visible
+    ? createPortal(
+        <span
+          className="help-pop open"
+          role="tooltip"
+          ref={popRef}
+          onMouseEnter={showHover}
+          onMouseLeave={hideHover}
+        >
+          {text}
+        </span>,
+        document.body,
+      )
+    : null;
 
+  return { pinned, setPinned, wrapRef, showHover, hideHover, popover };
+}
+
+export function Help({ text }: { text: string }) {
+  const hint = useHintPopover(text);
   return (
-    <span className="help-wrap" ref={wrapRef} onMouseEnter={fitPopover} onFocus={fitPopover}>
+    <span
+      className="help-wrap"
+      ref={hint.wrapRef}
+      onMouseEnter={hint.showHover}
+      onMouseLeave={hint.hideHover}
+      onFocus={hint.showHover}
+      onBlur={hint.hideHover}
+    >
       <button
         type="button"
         className="help"
-        aria-expanded={open}
+        aria-expanded={hint.pinned}
         aria-label={text}
         onPointerDown={(event) => {
           event.preventDefault();
@@ -270,77 +332,41 @@ export function Help({ text }: { text: string }) {
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          setOpen((value) => !value);
+          hint.setPinned((value) => !value);
         }}
       >
         <span className="help-mark">?</span>
       </button>
-      <span className={"help-pop" + (open ? " open" : "")} role="tooltip" ref={popRef}>
-        {text}
-      </span>
+      {hint.popover}
     </span>
   );
 }
 
 export function HintLabel({ text, children }: { text: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLSpanElement>(null);
-  const popRef = useRef<HTMLSpanElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: PointerEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", close);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", close);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  const fitPopover = () => {
-    const pop = popRef.current;
-    if (!pop) return;
-    pop.style.left = "0px";
-    const rect = pop.getBoundingClientRect();
-    const pad = 8;
-    const width = document.documentElement.clientWidth;
-    let shift = 0;
-    if (rect.width === 0) return;
-    if (rect.right > width - pad) shift = width - pad - rect.right;
-    if (rect.left + shift < pad) shift = pad - rect.left;
-    pop.style.left = `${shift}px`;
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    const frame = requestAnimationFrame(fitPopover);
-    return () => cancelAnimationFrame(frame);
-  }, [open, text]);
-
+  const hint = useHintPopover(text);
   return (
-    <span className="help-wrap hint-label" ref={wrapRef} onMouseEnter={fitPopover} onFocus={fitPopover}>
+    <span
+      className="help-wrap hint-label"
+      ref={hint.wrapRef}
+      onMouseEnter={hint.showHover}
+      onMouseLeave={hint.hideHover}
+      onFocus={hint.showHover}
+      onBlur={hint.hideHover}
+    >
       <button
         type="button"
         className="hint-label-btn"
-        aria-expanded={open}
+        aria-expanded={hint.pinned}
         aria-label={text}
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          setOpen((value) => !value);
+          hint.setPinned((value) => !value);
         }}
       >
         {children}
       </button>
-      <span className={"help-pop" + (open ? " open" : "")} role="tooltip" ref={popRef}>
-        {text}
-      </span>
+      {hint.popover}
     </span>
   );
 }

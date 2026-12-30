@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { KEEGAN_DEFAULTS, KEEGAN_IMPORT, KEEGAN_SAVE } from "./exampleSave";
-import { compute, incomeAndSpend, SITE_DEFAULTS } from "./gems";
+import { CHARGE_MAGNET_CHANCE, compute, cratesPerSupplyDrop, DRONE_FUELS, incomeAndSpend, SITE_DEFAULTS } from "./gems";
+import { fillTimers } from "./fillTimers";
 import keeganSaveNew from "./keegan_save_new.json";
 import ownerSave from "./owner_save.json";
 import { importSave, parseSaveText } from "./save";
@@ -36,7 +37,7 @@ describe("KEEGAN_SAVE known results", () => {
   it("totals about 1,036.5 gems/hr with Frogger off and banked Chaos Totem", () => {
     const result = compute(KEEGAN_DEFAULTS);
     expect(KEEGAN_DEFAULTS.chaos_100).toBe(true);
-    expect(result.total).toBeCloseTo(984.73, 1);
+    expect(result.total).toBeCloseTo(968.19, 1);
     expect(source(result, "lootfrog")).toBeUndefined();
   });
 
@@ -51,7 +52,7 @@ describe("KEEGAN_SAVE known results", () => {
     const forced = { ...KEEGAN_DEFAULTS, frogger_fueled: true, frogger_on: true, lootfrogs_unlocked: true };
     const result = compute(forced);
     expect(source(result, "lootfrog")?.perHour).toBeCloseTo(122.12, 1);
-    expect(result.total).toBeCloseTo(1274.80, 1);
+    expect(result.total).toBeCloseTo(1258.26, 1);
   });
 });
 
@@ -79,7 +80,7 @@ describe("10x Bomb Recharge export buff", () => {
       lootbug_buy_arch: true,
       lootbug_buy_fishing: true,
     };
-    expect(compute(inputs).total).toBeCloseTo(954.32, 2);
+    expect(compute(inputs).total).toBeCloseTo(937.88, 2);
   });
 });
 
@@ -363,7 +364,7 @@ describe("owner save regression", () => {
     };
     const result = compute(inputs);
     expect(result.sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(181.53, 2);
-    expect(result.total).toBeCloseTo(984.73, 2);
+    expect(result.total).toBeCloseTo(968.19, 2);
   });
 });
 
@@ -450,7 +451,7 @@ describe("public defaults and persistence merge", () => {
     const fixed = compute(migrated.inputs);
     expect(fixed.sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(181.53, 2);
     expect(lootbugNet(fixed)).toBeCloseTo(-465.22, 1);
-    expect(fixed.total).toBeCloseTo(984.73, 2);
+    expect(fixed.total).toBeCloseTo(968.19, 2);
     expect(migrateStoredInputs(migrated.inputs, STORE_SCHEMA).migrated).toBe(false);
   });
 
@@ -505,7 +506,7 @@ describe("supply drop and Charge Magnet toggles", () => {
     expect(SITE_DEFAULTS.lobster_jackpot_on).toBe(true);
     expect(SITE_DEFAULTS.charge_magnets_on).toBe(true);
     const encoded = JSON.parse(encodeSettings({ ...SITE_DEFAULTS, founder_supply_drop_on: false, lobster_jackpot_on: false, charge_magnets_on: false }));
-    expect(encoded.schemaVersion).toBe(7);
+    expect(encoded.schemaVersion).toBe(8);
     expect(encoded.inputs.founder_supply_drop_on).toBe(false);
     expect(encoded.inputs.lobster_jackpot_on).toBe(false);
     expect(encoded.inputs.charge_magnets_on).toBe(false);
@@ -706,6 +707,81 @@ describe("lootbug buy marginal values", () => {
     plain.stats.item_uptime_array[13] = 0;
     plain.stats.item_uptime_array[21] = 0;
     expect(detectedExportBuffSummary(importSave(JSON.stringify(plain), SITE_DEFAULTS).inputs)).toBe("");
+  });
+});
+
+describe("supply drop crates, Charge Magnets, and drone fuel", () => {
+  it("rolls double and triple independently and caps a drop at 6 crates", () => {
+    expect(cratesPerSupplyDrop(0.42, 0.16)).toBeCloseTo(1.42 * 1.32, 8);
+    expect(cratesPerSupplyDrop(1, 1)).toBe(6);
+    expect(cratesPerSupplyDrop(0, 0)).toBe(1);
+    const vip7 = { ...SITE_DEFAULTS, founder_supply_drop_on: true, vip_level: 7, worlds_unlocked: 3 };
+    const founder = compute(vip7).sources.find((source) => source.key === "founder")!.perHour;
+    const oldExclusive = (() => {
+      const doubleChance = 0.12 + 0.06 * (7 - 2);
+      const tripleChance = 0.16;
+      return 1 * (1 - doubleChance - tripleChance) + 2 * doubleChance + 3 * tripleChance;
+    })();
+    const independent = cratesPerSupplyDrop(0.12 + 0.06 * 5, 0.16);
+    expect(independent).toBeGreaterThan(oldExclusive);
+    expect(founder).toBeGreaterThan(0);
+  });
+
+  it("uses a 2.275% Charge Magnet chance", () => {
+    expect(CHARGE_MAGNET_CHANCE).toBe(0.02275);
+    const on = compute({ ...KEEGAN_DEFAULTS, charge_magnets_on: true });
+    const off = compute({ ...KEEGAN_DEFAULTS, charge_magnets_on: false });
+    const magnets = on.sources.find((source) => source.key === "magnet")!.perHour;
+    expect(magnets).toBeGreaterThan(0);
+    expect(off.sources.find((source) => source.key === "magnet")!.perHour).toBe(0);
+    const atOldChance = magnets * (0.026 / 0.02275);
+    expect(atOldChance).toBeGreaterThan(magnets);
+  });
+
+  it("uses wiki fuel durations for Starburst, Chain Bomber, and Veinseeker", () => {
+    expect(DRONE_FUELS.find((drone) => drone.key === "starburst")).toMatchObject({ base: 140, per: 7 });
+    expect(DRONE_FUELS.find((drone) => drone.key === "chain")).toMatchObject({ base: 220, per: 11 });
+    expect(DRONE_FUELS.find((drone) => drone.key === "veinseeker")).toMatchObject({ base: 160, per: 8 });
+    const base = compute(KEEGAN_DEFAULTS);
+    const oldStarburstSeconds = Math.round((140 + KEEGAN_DEFAULTS.starburst_grade * 9) * KEEGAN_DEFAULTS.fuel_duration_mult);
+    const newStarburstSeconds = Math.round((140 + KEEGAN_DEFAULTS.starburst_grade * 7) * KEEGAN_DEFAULTS.fuel_duration_mult);
+    expect(newStarburstSeconds).toBeLessThan(oldStarburstSeconds);
+    expect(base.info.droneFuel).toBeGreaterThan(0);
+  });
+});
+
+describe("fill timers and lootbug buy rewards", () => {
+  it("imports banked lootbug cap and bomb capacity from the example save", () => {
+    expect(KEEGAN_DEFAULTS.banked_freebies_cap).toBe(50);
+    expect(KEEGAN_DEFAULTS.lootbug_bank_cap).toBe(47);
+    expect(KEEGAN_DEFAULTS.bomb_capacity).toBe(86224);
+  });
+
+  it("reports h:mm fill times from the example save caps", () => {
+    const rows = fillTimers(KEEGAN_DEFAULTS);
+    const freebie = rows.find((row) => row.key === "freebie")!;
+    const lootbugs = rows.find((row) => row.key === "lootbug")!;
+    const bombs = rows.find((row) => row.key === "bombs")!;
+    expect(freebie.value).toMatch(/^\d+:\d{2}$/);
+    expect(lootbugs.value).toMatch(/^\d+:\d{2}$/);
+    expect(bombs.value).toMatch(/^\d+:\d{2}$/);
+    expect(bombs.children).toHaveLength(4);
+    expect(fillTimers({ ...KEEGAN_DEFAULTS, lootbug_bank_cap: 0 }).find((row) => row.key === "lootbug")?.value).toBe("Cap unknown");
+    expect(fillTimers({ ...KEEGAN_DEFAULTS, bomb_capacity: 0 }).find((row) => row.key === "bombs")?.value).toBe("Cap unknown");
+    expect(fillTimers({ ...KEEGAN_DEFAULTS, vip_level: 3 }).find((row) => row.key === "supply")?.value).toBe("0:56");
+  });
+
+  it("shows enabled buy rewards from the current shop weights", () => {
+    const buys = compute(KEEGAN_DEFAULTS).buys;
+    const tenX = buys.find((buy) => buy.key === "lootbug_buy_10x")!;
+    const relic = buys.find((buy) => buy.key === "lootbug_buy_relic")!;
+    const arch = buys.find((buy) => buy.key === "lootbug_buy_arch")!;
+    const fishing = buys.find((buy) => buy.key === "lootbug_buy_fishing")!;
+    expect(tenX.rewardText).toContain("procs/h");
+    expect(tenX.rewardText).toContain("min of 10x/h");
+    expect(relic.rewardPerHour).toBeCloseTo(relic.buysPerHour * KEEGAN_DEFAULTS.lootbug_loot_mult, 6);
+    expect(arch.rewardText).toContain("archaeology/h");
+    expect(fishing.rewardPerHour).toBeCloseTo(fishing.buysPerHour * 12 * KEEGAN_DEFAULTS.lootbug_loot_mult, 6);
   });
 });
 

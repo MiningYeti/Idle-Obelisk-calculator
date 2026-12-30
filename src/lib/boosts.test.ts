@@ -21,7 +21,7 @@ function chipSum(chips: ReturnType<typeof boostChipsByRow>, rowKey: string) {
 
 describe("boost chip attribution", () => {
   it("does not change example-save totals", () => {
-    expect(compute(KEEGAN_DEFAULTS).total).toBeCloseTo(984.73, 1);
+    expect(compute(KEEGAN_DEFAULTS).total).toBeCloseTo(968.19, 1);
     expect(compute(hisSettings()).sources.find((source) => source.key === "bombs")?.perHour).toBeCloseTo(527.39, 1);
   });
 

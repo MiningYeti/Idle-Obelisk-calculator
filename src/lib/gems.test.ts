@@ -12,6 +12,10 @@ function source(result: ReturnType<typeof compute>, key: string) {
   return result.sources.find((s) => s.key === key);
 }
 
+function lootbugNet(result: ReturnType<typeof compute>) {
+  return (source(result, "lootbug")?.perHour ?? 0) + (source(result, "lootbug_buys")?.perHour ?? 0);
+}
+
 describe("KEEGAN_SAVE known results", () => {
   it("imports Black Hole 0 as lootfrogs locked", () => {
     expect(KEEGAN_IMPORT.inputs.black_hole_level).toBe(0);
@@ -152,8 +156,8 @@ describe("Ice Cream and 10x export buffs", () => {
     const imported = compute(report.inputs);
     const lootbug = imported.sources.find((s) => s.key === "lootbug");
     expect(lootbug).toBeDefined();
-    expect(Math.abs(lootbug!.perHour)).toBeGreaterThan(0.005);
-    expect(lootbug!.perHour).toBeCloseTo(56.98, 1);
+    expect(lootbug!.perHour).toBeGreaterThan(0.005);
+    expect(lootbugNet(imported)).toBeCloseTo(56.98, 1);
 
     const buys = compute({
       ...report.inputs,
@@ -162,9 +166,9 @@ describe("Ice Cream and 10x export buffs", () => {
       lootbug_buy_arch: true,
       lootbug_buy_fishing: true,
     });
-    const lootbugCost = buys.sources.find((s) => s.key === "lootbug");
-    expect(lootbugCost).toBeDefined();
-    expect(lootbugCost!.perHour).toBeCloseTo(-465.22, 1);
+    expect(buys.sources.find((s) => s.key === "lootbug")!.perHour).toBeGreaterThan(0);
+    expect(buys.sources.find((s) => s.key === "lootbug_buys")!.perHour).toBeLessThan(0);
+    expect(lootbugNet(buys)).toBeCloseTo(-465.22, 1);
   });
 
   it("with polychrome cards, banked Chaos Totem import yields about 527.39 Gem Bombs/hr", () => {
@@ -286,7 +290,7 @@ describe("Bomb Bear lootbug spawn", () => {
     expect(report.inputs.lootbug_spawn_rate).toBeCloseTo(5.623172181 / 2.05, 6);
     const on = compute({ ...report.inputs, ...keeganBuys });
     expect(on.info.lootbugsPerHour).toBeGreaterThan(0);
-    expect(on.sources.find((s) => s.key === "lootbug")?.perHour).toBeCloseTo(-465.22, 1);
+    expect(lootbugNet(on)).toBeCloseTo(-465.22, 1);
     expect(on.sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(527.39, 1);
   });
 
@@ -297,7 +301,7 @@ describe("Bomb Bear lootbug spawn", () => {
     const on = compute(onInputs);
     const off = compute(offInputs);
     expect(on.info.lootbugsPerHour / off.info.lootbugsPerHour).toBeCloseTo(2.05, 6);
-    expect(on.sources.find((s) => s.key === "lootbug")?.perHour).not.toBeCloseTo(off.sources.find((s) => s.key === "lootbug")!.perHour, 1);
+    expect(lootbugNet(on)).not.toBeCloseTo(lootbugNet(off), 1);
   });
 
   it("changing Bear grade rescales spawn, and caught-per-hour override bypasses Bear", () => {
@@ -324,7 +328,7 @@ describe("Bomb Bear lootbug spawn", () => {
     const migrated = migrateBearSpawnBase(stale, 2);
     expect(migrated.migrated).toBe(true);
     expect(migrated.inputs.lootbug_spawn_rate).toBeCloseTo(5.623172181 / 2.05, 6);
-    expect(compute({ ...migrated.inputs, ...keeganBuys }).sources.find((s) => s.key === "lootbug")?.perHour).toBeCloseTo(-465.22, 1);
+    expect(lootbugNet(compute({ ...migrated.inputs, ...keeganBuys }))).toBeCloseTo(-465.22, 1);
     expect(migrateBearSpawnBase(migrated.inputs, STORE_SCHEMA).migrated).toBe(false);
   });
 });
@@ -438,14 +442,14 @@ describe("public defaults and persistence merge", () => {
     };
     const staleResult = compute(stale);
     expect(staleResult.sources.find((s) => s.key === "bombs")?.perHour).toBeGreaterThan(1000);
-    expect(staleResult.sources.find((s) => s.key === "lootbug")?.perHour).toBeCloseTo(compute({ ...stale, bomb_recharge_speed: 18.645454334707207, gem_recharge_s: 315 / 18.645454334707207, cherry_recharge_s: 330 / 18.645454334707207, battery_recharge_s: 345 / 18.645454334707207, d20_recharge_s: 400 / 18.645454334707207 }).sources.find((s) => s.key === "lootbug")!.perHour, 6);
+    expect(source(staleResult, "lootbug")?.perHour).toBeCloseTo(source(compute({ ...stale, bomb_recharge_speed: 18.645454334707207, gem_recharge_s: 315 / 18.645454334707207, cherry_recharge_s: 330 / 18.645454334707207, battery_recharge_s: 345 / 18.645454334707207, d20_recharge_s: 400 / 18.645454334707207 }), "lootbug")!.perHour, 6);
 
     const migrated = migrateBombRecharge(stale, 1);
     expect(migrated.migrated).toBe(true);
     expect(migrated.inputs.gem_recharge_s).toBeCloseTo(16.89, 2);
     const fixed = compute(migrated.inputs);
     expect(fixed.sources.find((s) => s.key === "bombs")?.perHour).toBeCloseTo(181.53, 2);
-    expect(fixed.sources.find((s) => s.key === "lootbug")?.perHour).toBeCloseTo(-465.22, 1);
+    expect(lootbugNet(fixed)).toBeCloseTo(-465.22, 1);
     expect(fixed.total).toBeCloseTo(984.73, 2);
     expect(migrateStoredInputs(migrated.inputs, STORE_SCHEMA).migrated).toBe(false);
   });
@@ -584,7 +588,9 @@ describe("gem rows count each source once", () => {
     const result = compute(hisSettings());
     const sum = result.sources.reduce((acc, row) => acc + row.perHour, 0);
     expect(sum).toBeCloseTo(result.total, 8);
-    expect(source(result, "lootbug")!.perHour).toBeCloseTo(result.info.lbGems - result.info.lbCost, 8);
+    expect(source(result, "lootbug")!.perHour).toBeCloseTo(result.info.lbGems, 8);
+    expect(source(result, "lootbug_buys")!.perHour).toBeCloseTo(-result.info.lbCost, 8);
+    expect(lootbugNet(result)).toBeCloseTo(result.info.lbGems - result.info.lbCost, 8);
     expect(result.info.lb10xEv).toBeGreaterThan(0);
     expect(result.info.lbChestEv).toBeGreaterThan(0);
   });
@@ -595,7 +601,8 @@ describe("gem rows count each source once", () => {
     const off = compute({ ...base, lootbug_buy_10x: false });
     const cost = on.info.lbCost - off.info.lbCost;
     const impact = source(on, "bombs")!.perHour - source(off, "bombs")!.perHour;
-    expect(source(on, "lootbug")!.perHour - source(off, "lootbug")!.perHour).toBeCloseTo(-cost, 6);
+    expect(source(on, "lootbug")!.perHour).toBeCloseTo(source(off, "lootbug")!.perHour, 6);
+    expect(source(on, "lootbug_buys")!.perHour - source(off, "lootbug_buys")!.perHour).toBeCloseTo(-cost, 6);
     expect(impact).toBeGreaterThan(0);
     expect(on.total - off.total).toBeCloseTo(impact - cost, 6);
   });
@@ -635,7 +642,7 @@ describe("lootbug buy marginal values", () => {
     expect(result.info.cherryGems).toBeGreaterThan(0);
     const forced = compute({ ...base, lootbug_buy_cherry: true });
     expect(forced.info.cherryGems).toBeCloseTo(result.info.cherryGems, 6);
-    expect(source(forced, "lootbug")!.perHour).toBeCloseTo(source(result, "lootbug")!.perHour, 6);
+    expect(lootbugNet(forced)).toBeCloseTo(lootbugNet(result), 6);
     const restored = restoreSettings({ iomGemsSettings: 1, schemaVersion: 6, inputs: { ...SITE_DEFAULTS, lootbug_buy_cherry: true } }, SITE_DEFAULTS);
     expect(restored.inputs.lootbug_buy_cherry).toBe(false);
   });

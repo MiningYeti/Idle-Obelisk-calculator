@@ -36,7 +36,8 @@ describe("boost chip attribution", () => {
       }
       expect(chips.bombs?.some((chip) => chip.id === "base")).toBe(true);
       expect(chips.bombs?.some((chip) => chip.id === "cards")).toBe(false);
-      expect(chips.lootbug?.some((chip) => chip.id === "other")).toBe(true);
+      expect(chips.lootbug?.some((chip) => chip.id === "base")).toBe(true);
+      expect(chips.lootbug_buys?.some((chip) => chip.id === "other" && chip.label === "Base buys")).toBe(true);
       expect(chips.fuel?.length).toBeGreaterThan(0);
       expect(chips.founder?.some((chip) => chip.id === "founder")).not.toBe(true);
     }
@@ -76,10 +77,16 @@ describe("boost chip attribution", () => {
   it("folds the 10x buy cost into Lootbug buys and matches the worth-it net", () => {
     const settings = hisSettings();
     const chips = boostChipsByRow(settings);
-    const row = compute(settings).sources.find((source) => source.key === "lootbug")!;
+    const income = compute(settings).sources.find((source) => source.key === "lootbug")!;
+    const buys = compute(settings).sources.find((source) => source.key === "lootbug_buys")!;
+    expect(income.perHour).toBeGreaterThan(0);
+    expect(buys.perHour).toBeLessThan(0);
     expect(chips.lootbug?.some((chip) => chip.id === "lootbug10x")).toBe(false);
-    expect(chips.lootbug?.some((chip) => chip.id === "other" && chip.label === "Lootbug buys")).toBe(true);
-    expect(chipSum(chips, "lootbug")).toBeCloseTo(row.perHour, 6);
+    expect(chips.lootbug_buys?.some((chip) => chip.id === "lootbug10x")).toBe(false);
+    expect(chips.lootbug_buys?.some((chip) => chip.id === "other" && chip.label === "Base buys")).toBe(true);
+    expect(chipSum(chips, "lootbug")).toBeCloseTo(income.perHour, 6);
+    expect(chipSum(chips, "lootbug_buys")).toBeCloseTo(buys.perHour, 6);
+    expect(income.perHour + buys.perHour).toBeCloseTo(compute(settings).info.lbGems - compute(settings).info.lbCost, 6);
     const tenX = chips.bombs?.find((chip) => chip.id === "lootbug10x");
     const buy = compute(settings).buys.find((offer) => offer.key === "lootbug_buy_10x")!;
     expect(tenX?.hint).toContain(`−${buy.costPerHour.toFixed(1)}/h`);

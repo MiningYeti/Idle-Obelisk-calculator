@@ -272,7 +272,7 @@ export default function App() {
             <span className="spend">{fmt(split.spendShown, 1)} spent</span>
             <span>=</span>
             <span>{fmt(split.totalShown, 1)} net /h</span>
-            <Help text="Income is the sum of every positive row. Spent is the Lootbugs and drone fuel cost, shown as a positive number. Income minus spent equals the gems/hour total." />
+            <Help text={"Includes: every positive row, including Lootbugs, minus Lootbug buys and drone fuel.\nNot included: nothing outside the rows. The result equals gems/hour."} />
           </p>
         </div>
         <div className="boost-legend" aria-label="Boost source colors">
@@ -283,7 +283,7 @@ export default function App() {
             </span>
           ))}
           <span className="boost-legend-item"><BoostDot color="#7dd3c7" label="Base" />Base</span>
-          <span className="boost-legend-item"><BoostDot color="#9aabbc" label="Lootbug buys" />Lootbug buys</span>
+          <span className="boost-legend-item"><BoostDot color="#9aabbc" label="Base buys" />Base buys</span>
         </div>
         <p className="caption boost-note">Chips split each row between the things that boost it and add up to the row.</p>
         <div className="breakdown">
@@ -705,19 +705,20 @@ export default function App() {
 }
 
 const ROW_HINTS: Record<string, string> = {
-  freebie: "Gems from freebie claims, including jackpots and instant refreshes.",
-  stonks: "Extra gems from Stonks procs on freebie claims.",
-  shards: "Skill shards from freebies, counted at 12.5 gems each.",
-  gifts: "Gem value of gifts from the Statue of Soprano.",
-  founder: "Gems from Founder supply drops.",
-  lobster: "A supply-drop jackpot that fills the freebie bank.",
-  bombs: "Gems from bomb hits, including cherry charges from golden lootbugs.",
-  magnet: "Gems from Charge Magnets found in item chests.",
-  lootbug: "Gems from lootbugs minus the gems spent on the lootbug buys you have on.",
-  lootfrog: "Gem value of lootfrogs spawned while Frogger is fueled.",
-  frogger_bombs: "Extra gem bombs fired by the Frogger drone.",
-  fuel: "Gems spent keeping fueled drones running, such as Elixir, Bomb Bear, and Starburst.",
-  extra: "Manual gems per hour from the Overrides field.",
+  freebie: "Includes: freebie claim gems, jackpots, and instant refreshes.\nNot included: Stonks, skill shards, gifts.",
+  stonks: "Includes: extra gems from Stonks procs on freebie claims.\nNot included: the base freebie gems.",
+  shards: "Includes: skill shards from freebies, at 12.5 gems each.\nNot included: freebie gem rolls.",
+  gifts: "Includes: gem value of Statue of Soprano gifts.\nNot included: freebie claims.",
+  founder: "Includes: gems from Founder supply drops.\nNot included: Charge Magnets and the lobster jackpot.",
+  lobster: "Includes: the supply-drop jackpot that fills the freebie bank.\nNot included: regular Founder drop gems.",
+  bombs: "Includes: gem bomb hits and golden-lootbug cherry charges.\nNot included: Frogger bombs, Charge Magnets.",
+  magnet: "Includes: Charge Magnet gems from item chests.\nNot included: the chest items themselves.",
+  lootbug: "Includes: gems you get directly from lootbugs, including Bomb Bear's extra spawns.\nNot included: buy costs (Lootbug buys), golden cherry charges (Gem Bombs).",
+  lootbug_buys: "Includes: spend on 10x, relic, archaeology, fishing, and chest buys.\nNot included: direct lootbug gems, golden lootbugs (free).",
+  lootfrog: "Includes: gem value of Lootfrogs while Frogger is fueled.\nNot included: Frogger bombs and fuel.",
+  frogger_bombs: "Includes: extra gem bombs fired by Frogger.\nNot included: Lootfrog gems and Frogger fuel.",
+  fuel: "Includes: gem cost of fueled drones, such as Elixir, Bomb Bear, and Starburst.\nNot included: the gem gains those drones add.",
+  extra: "Includes: manual gems per hour from Overrides.\nNot included: any calculated row.",
 };
 
 function SourceBar({

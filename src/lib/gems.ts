@@ -607,7 +607,7 @@ function computeCore(s: Inputs): Omit<Result, "buys"> {
   const bomb10xImpact = bombBase - calculateGemBombGemsPerHour({ ...p, bomb_recharge_10x_min_per_hour: 0 });
   const lb10xEv = total10x > 0 ? bomb10xImpact * (lb10xCounted / total10x) : 0;
   // 10x boost stays in Gem Bombs. Lootbug chest magnets stay in Charge Magnets.
-  const lbNet = lbGems - lbCost;
+  // Direct lootbug gems are income. Buy spend is its own cost row.
   const lobster = s.founder_supply_drop_on && s.lobster_jackpot_on
     ? sd.butteryLobsterPerHour * Math.max(0, s.banked_freebies_cap) * getFreebieEvPerClaim(p)
     : 0;
@@ -625,7 +625,8 @@ function computeCore(s: Inputs): Omit<Result, "buys"> {
     { key: "lobster", label: "Founder Buttery Lobster jackpot", perHour: lobster },
     { key: "bombs", label: "Gem Bombs", perHour: bomb },
     { key: "magnet", label: "Charge Magnets from item chests", perHour: chargeMagnet },
-    { key: "lootbug", label: "Lootbugs (net)", perHour: lbNet },
+    { key: "lootbug", label: "Lootbugs", perHour: lbGems },
+    { key: "lootbug_buys", label: "Lootbug buys", perHour: -lbCost },
     ...(s.lootfrogs_unlocked ? [{ key: "lootfrog", label: "Lootfrogs (Frogger drone)", perHour: lootfrogGems }] : []),
     { key: "frogger_bombs", label: "Bombs from Frogger drone", perHour: frogger.bombs },
     { key: "fuel", label: "Drone fuel cost", perHour: -droneFuel },

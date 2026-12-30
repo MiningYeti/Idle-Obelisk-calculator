@@ -49,25 +49,25 @@ export const BOOSTS: BoostDef[] = [
 export const BOOST_BY_ID: Record<BoostId, BoostDef> = Object.fromEntries(BOOSTS.map((b) => [b.id, b])) as Record<BoostId, BoostDef>;
 
 export const BASE_CHIP = { id: "base" as const, label: "Base", color: "#7dd3c7" };
-export const OTHER_CHIP = { id: "other" as const, label: "Lootbug buys", color: "#9aabbc" };
+export const OTHER_CHIP = { id: "other" as const, label: "Base buys", color: "#9aabbc" };
 export const CHIP_HINTS: Record<ChipId, string> = {
-  base: "This row with none of the listed boosts.",
-  other: "All lootbug buys at your base lootbug rate, including 10x Bomb Recharge, item chests, relic, archaeology, and fishing.",
-  elixir: "Elixir fuel boosts gem bomb gains.",
-  bear: "Bomb Bear boosts bombs and adds extra lootbugs.",
-  lootbug10x: "The 10× bomb recharge bought from lootbugs: extra bombs here, and its gem cost in Lootbugs.",
-  lootbugChests: "Item chests from lootbugs that become Charge Magnets.",
-  chaos: "Chaos Totem doubles bomb recharge while it runs.",
-  cards: "Your recharge cards on bombs: Polychrome 3×, Gilded 2×, Standard 1.5×.",
-  founder: "Founder supply drops add Charge Magnets and the lobster jackpot.",
-  frogger: "Frogger fires extra bombs, and fuel costs gems.",
-  starburst: "Starburst fuel costs gems.",
-  chain: "Chain Bomber fuel costs gems.",
-  void: "Void fuel costs gems.",
-  veinseeker: "Veinseeker fuel costs gems.",
-  angler: "Angler fuel costs gems.",
-  midas: "Midas fuel costs gems.",
-  prism: "Prism fuel costs gems.",
+  base: "Includes: this row before the boosts listed beside it.\nNot included: those listed boosts.",
+  other: "Includes: 10x, relic, archaeology, fishing and chest buys at your base lootbug rate.\nNot included: extra buys from Bomb Bear spawns (Bomb Bear chip), golden lootbugs (free).",
+  elixir: "Includes: this chip's Elixir share of the row.\nNot included: the other chips on this row.",
+  bear: "Includes: this chip's Bomb Bear share of the row.\nNot included: the other chips on this row.",
+  lootbug10x: "Includes: extra bombs from the 10x lootbug buy.\nNot included: the 10x gem cost (Lootbug buys).",
+  lootbugChests: "Includes: Charge Magnet gems from lootbug item chests.\nNot included: direct lootbug gems, buy costs.",
+  chaos: "Includes: Chaos Totem on bomb recharge.\nNot included: other bomb boosts.",
+  cards: "Includes: recharge cards on bombs.\nNot included: Elixir, Bomb Bear, 10x.",
+  founder: "Includes: Charge Magnets from Founder supply-drop chests.\nNot included: Founder gem drops, lobster jackpot.",
+  frogger: "Includes: Frogger's share of this row.\nNot included: Frogger bombs and Lootfrogs.",
+  starburst: "Includes: Starburst fuel spend.\nNot included: other drone fuel.",
+  chain: "Includes: Chain Bomber fuel spend.\nNot included: other drone fuel.",
+  void: "Includes: Void fuel spend.\nNot included: other drone fuel.",
+  veinseeker: "Includes: Veinseeker fuel spend.\nNot included: other drone fuel.",
+  angler: "Includes: Angler fuel spend.\nNot included: other drone fuel.",
+  midas: "Includes: Midas fuel spend.\nNot included: other drone fuel.",
+  prism: "Includes: Prism fuel spend.\nNot included: other drone fuel.",
 };
 
 export type BoostChip = {
@@ -78,7 +78,7 @@ export type BoostChip = {
   hint?: string;
 };
 
-export const BOMBS_BASE_HINT = "Your gem bombs with your recharge cards and the Chaos Totem, before Elixir, Bomb Bear, and 10x. Chaos Totem is treated as always running. You can turn it off under Bombs.";
+export const BOMBS_BASE_HINT = "Includes: your recharge cards, Chaos Totem (always running; turn off under Bombs).\nNot included: Elixir, Bomb Bear, 10x (shown separately).";
 
 const FUEL_ONLY: Array<{ id: BoostId; on: keyof Inputs }> = [
   { id: "starburst", on: "starburst_fueled" },
@@ -102,7 +102,8 @@ const ROW_OWNER: Record<string, BoostId> = {
 const ROW_SOURCES: Record<string, BoostId[]> = {
   bombs: ["elixir", "bear", "lootbug10x"],
   magnet: ["bear", "lootbugChests", "founder"],
-  lootbug: ["bear", "lootbugChests"],
+  lootbug: ["bear"],
+  lootbug_buys: ["bear"],
   fuel: FUEL_SOURCES,
   lobster: ["founder"],
 };
@@ -236,7 +237,7 @@ function lootbug10xHint(s: Inputs): string {
   const cost = buy?.costPerHour ?? 0;
   const net = buy?.netPerHour ?? 0;
   const netText = `${net >= 0 ? "+" : "−"}${fmt(Math.abs(net), 1)}/h`;
-  return `Cost of the 10x buys about −${fmt(cost, 1)}/h (included in Lootbug buys), net gain about ${netText}.`;
+  return `Includes: extra bombs from the 10x buy. Net gain about ${netText}.\nNot included: 10x buy cost −${fmt(cost, 1)}/h (in Lootbug buys).`;
 }
 
 function sourceChip(id: BoostId, perHour: number): BoostChip {
@@ -276,14 +277,21 @@ export function boostChipsByRow(s: Inputs): Record<string, BoostChip[]> {
 
     const rowChips: BoostChip[] = [];
     if (Math.abs(remainder) >= ROW_EPS) {
-      rowChips.push(costRow
+      rowChips.push(rowKey === "lootbug_buys"
         ? { ...OTHER_CHIP, perHour: remainder }
-        : { ...BASE_CHIP, perHour: remainder, hint: rowKey === "bombs" ? BOMBS_BASE_HINT : undefined });
+        : { ...BASE_CHIP, perHour: remainder, hint: rowKey === "bombs" ? BOMBS_BASE_HINT : rowKey === "lootbug" ? "Includes: direct lootbug gems at your base catch rate.\nNot included: Bomb Bear's extra spawns, buy costs, golden cherry charges (Gem Bombs)." : rowKey === "magnet" ? "Includes: Charge Magnet gems before Bear, lootbug chests, and Founder.\nNot included: Bomb Bear, lootbug chests, Founder supply drop (shown separately)." : undefined });
     }
     for (const id of shown) {
       const chip = sourceChip(id, split.shares[id]);
       if (rowKey === "bombs" && id === "lootbug10x") chip.hint = lootbug10xHint(s);
-      if (rowKey === "lootbug" && id === "bear") chip.hint = "Extra Lootbugs cost from Bomb Bear spawns, above your base lootbug rate.";
+      if (rowKey === "bombs" && id === "elixir") chip.hint = "Includes: extra gem bombs from Elixir's 10x recharge.\nNot included: Elixir fuel cost (Drone fuel), Bomb Bear, 10x.";
+      if (rowKey === "bombs" && id === "bear") chip.hint = "Includes: extra gem bombs from Bomb Bear.\nNot included: Bear's extra lootbugs, Bear fuel cost.";
+      if (rowKey === "magnet" && id === "bear") chip.hint = "Includes: extra Charge Magnets from Bomb Bear's extra lootbugs.\nNot included: Bear bombs, Bear fuel, base magnets.";
+      if (rowKey === "lootbug" && id === "bear") chip.hint = "Includes: extra direct gems from Bomb Bear's extra spawns.\nNot included: base lootbug gems, buy spend.";
+      if (rowKey === "lootbug_buys" && id === "bear") chip.hint = "Includes: extra buy spend from Bomb Bear's extra spawns.\nNot included: base-rate buys (Base buys), golden lootbugs (free).";
+      if (rowKey === "fuel" && id === "elixir") chip.hint = "Includes: Elixir fuel spend.\nNot included: Elixir's bomb boost (Gem Bombs).";
+      if (rowKey === "fuel" && id === "bear") chip.hint = "Includes: Bomb Bear fuel spend.\nNot included: Bear bombs and extra lootbugs.";
+      if (rowKey === "fuel" && id === "frogger") chip.hint = "Includes: Frogger fuel spend.\nNot included: Frogger bombs and Lootfrogs.";
       rowChips.push(chip);
     }
     // A single chip that only repeats the row adds no split.

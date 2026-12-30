@@ -379,7 +379,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   font-size: 0.8rem;
   line-height: 1.35;
   box-shadow: var(--shadow);
-  white-space: normal;
+  white-space: pre-line;
 }
 .help-pop.open { display: block; }
 @media (hover: hover) and (pointer: fine) {

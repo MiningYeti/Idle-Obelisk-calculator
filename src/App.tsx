@@ -88,6 +88,9 @@ export default function App() {
   const [rewardsOpen, setRewardsOpen] = useState(() => {
     try { return window.localStorage.getItem("iom-gems-calculator:buy-rewards-open") === "1"; } catch { return false; }
   });
+  const [settingsOpen, setSettingsOpen] = useState(() => {
+    try { return window.localStorage.getItem("iom-gems-calculator:settings-open") === "1"; } catch { return false; }
+  });
   const [debugOpen, setDebugOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const settingsRef = useRef<HTMLTextAreaElement>(null);
@@ -437,7 +440,21 @@ export default function App() {
         </div>
       </Accordion>
 
-      <Section heading="Your settings" caption="These are not in the export, or they are play choices. Set them yourself.">
+      <details
+        className="accordion"
+        open={settingsOpen}
+        onToggle={(event) => {
+          const open = event.currentTarget.open;
+          setSettingsOpen(open);
+          try { window.localStorage.setItem("iom-gems-calculator:settings-open", open ? "1" : "0"); } catch { /* storage unavailable */ }
+        }}
+      >
+        <summary>
+          <span className="acc-title">Your settings</span>
+          <span className="acc-summary">{settingsSummary(inputs)}</span>
+        </summary>
+        <div className="acc-body">
+        <p className="caption">These are not in the export, or they are play choices. Set them yourself.</p>
         <div className="toggle-stack">
           <Toggle label="Founder supply drop" value={inputs.founder_supply_drop_on} onChange={setBool("founder_supply_drop_on")} hint="Turn off if you cannot collect supply drops while offline. This also removes the Buttery Lobster jackpot." boostColor={BOOST_BY_ID.founder.color} boostLabel="Founder supply drop" />
           <Toggle
@@ -507,7 +524,8 @@ export default function App() {
             <CompactNumber label="Lootfrog override" value={inputs.lootfrog_gems_ph} onChange={setNum("lootfrog_gems_ph")} hint="0 uses the calculated Lootfrog value. Does not replace Frogger bombs or fuel." />
           </div>
         </Accordion>
-      </Section>
+        </div>
+      </details>
 
       <details
         className="accordion"
@@ -781,6 +799,21 @@ export default function App() {
       ) : null}
     </div>
   );
+}
+
+function settingsSummary(s: Inputs): string {
+  const on: string[] = [];
+  if (s.founder_supply_drop_on) on.push("Supply drops");
+  if (s.lootbug_on) on.push("Lootbugs");
+  if (s.charge_magnets_on) on.push("Charge Magnets");
+  if (s.skill_shards_on) on.push("Skill shards");
+  if (s.chaos_100) on.push("Chaos");
+  if (s.w3_debuff) on.push("W3 debuff");
+  const cards = [s.gem_card, s.cherry_card, s.battery_card, s.d20_card];
+  const cardText = cards.every((card) => card === cards[0])
+    ? (cards[0] === 0 ? "cards none" : cards[0] === 3 ? "cards Polychrome" : cards[0] === 2 ? "cards Gilded" : "cards Standard")
+    : "cards mixed";
+  return `${on.join(", ") || "no toggles on"} · VIP ${s.vip_level} · ${cardText}`;
 }
 
 const ROW_HINTS: Record<string, string> = {
